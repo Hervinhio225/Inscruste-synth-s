@@ -1,4 +1,6 @@
-import { evalProp, getProp } from '../model/anim';
+import { useRef, useSyncExternalStore } from 'react';
+import { evalProp, getProp, uid } from '../model/anim';
+import { FONT_EXT, familyFromFile, familyStack, fontAvailable, fontsVersion, onFontsChange, primaryFamily } from '../render/fonts';
 import { EFFECTS, UNIVERSES, effectDef, type ParamDef } from '../model/effects';
 import { PRESETS } from '../model/presets';
 import { formatTime } from '../model/anim';
@@ -185,21 +187,97 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
   );
 }
 
+/** Choix de la police : polices du projet (embarquées dans le paquet), polices standard, import d'un fichier. */
+function FontPicker({ layer }: { layer: TextLayer }) {
+  const fonts = useStore((s) => s.project.fonts) ?? [];
+  const updateLayer = useStore((s) => s.updateLayer);
+  const addFont = useStore((s) => s.addFont);
+  const input = useRef<HTMLInputElement>(null);
+  // Redessine quand une police finit de charger (l'avertissement peut disparaître).
+  useSyncExternalStore(onFontsChange, fontsVersion);
+  const family = primaryFamily(layer.fontFamily);
+  const known = fonts.some((f) => familyStack(f.family) === layer.fontFamily) || FONTS.some((f) => f.value === layer.fontFamily);
+  const embedded = fonts.some((f) => f.family === family);
+  const missing = !embedded && !fontAvailable(family);
+
+  const importFont = async (file: File) => {
+    if (!FONT_EXT.test(file.name)) {
+      useStore.getState().set({ status: `Format de police non pris en charge : ${file.name} (TTF, OTF, WOFF ou WOFF2)` });
+      return;
+    }
+    const path = window.incruste?.pathForFile?.(file) || undefined;
+    let src: string | undefined;
+    if (path) window.incruste?.output.allowMedia?.(path);
+    else src = await new Promise<string>((res) => {
+      const fr = new FileReader();
+      fr.onload = () => res(fr.result as string);
+      fr.readAsDataURL(file);
+    });
+    const fam = familyFromFile(file.name);
+    addFont({ id: uid('font'), family: fam, fileName: file.name, mediaPath: path, src });
+    updateLayer(layer.id, { fontFamily: familyStack(fam) });
+  };
+
+  return (
+    <>
+      <Row label="Police">
+        <div className="font-row">
+          <select className="select" value={layer.fontFamily} onChange={(e) => updateLayer(layer.id, { fontFamily: e.target.value })}>
+            {fonts.length > 0 && (
+              <optgroup label="Polices du projet">
+                {fonts.map((f) => (
+                  <option key={f.id} value={familyStack(f.family)}>
+                    {f.family}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Standard">
+              {FONTS.map((f) => (
+                <option key={f.label} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </optgroup>
+            {!known && (
+              <option value={layer.fontFamily}>
+                {family}
+                {missing ? ' (introuvable)' : ''}
+              </option>
+            )}
+          </select>
+          <button className="icon-btn" data-tip="Importer une police (TTF, OTF, WOFF) : elle sera embarquée dans le paquet" onClick={() => input.current?.click()}>
+            <Icon.plus />
+          </button>
+          <input
+            ref={input}
+            type="file"
+            accept=".ttf,.otf,.woff,.woff2,font/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) importFont(f);
+            }}
+          />
+        </div>
+      </Row>
+      {missing && (
+        <div className="font-warn">
+          La police « {family} » n'est pas installée sur cet ordinateur : le texte utilise une police de remplacement. Importe le fichier de la police avec le bouton +.
+        </div>
+      )}
+    </>
+  );
+}
+
 function TextProps({ layer }: { layer: TextLayer }) {
   const updateLayer = useStore((s) => s.updateLayer);
   const up = (p: Partial<TextLayer>, c?: string) => updateLayer(layer.id, p, c);
   return (
     <Section title="Texte">
       <TextInput multiline value={layer.text} onChange={(v) => up({ text: v }, `text:${layer.id}`)} />
-      <Row label="Police">
-        <select className="select" value={layer.fontFamily} onChange={(e) => up({ fontFamily: e.target.value })}>
-          {FONTS.map((f) => (
-            <option key={f.label} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-      </Row>
+      <FontPicker layer={layer} />
       <Row label="Graisse">
         <select className="select" value={layer.fontWeight} onChange={(e) => up({ fontWeight: e.target.value as TextLayer['fontWeight'] })}>
           {(

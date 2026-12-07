@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { defaultProps, ensureProps, evalProp, getProp, prop, uid } from './model/anim';
 import { newEffect } from './model/effects';
 import { ACCENT, demoProject, emptyScene } from './model/demo';
-import type { EaseName, Effect, Layer, LayerKind, Project, PropPath, RundownItem, Scene } from './model/types';
+import type { EaseName, Effect, Layer, LayerKind, Project, ProjectFont, PropPath, RundownItem, Scene } from './model/types';
 
 export type Mode = 'editor' | 'sequence';
 export type Tool = 'select' | 'text' | 'rect' | 'ellipse' | 'image' | 'mask' | 'hand' | 'zoom';
@@ -34,6 +34,8 @@ interface State {
   showGrid: boolean;
   zoom: number | 'fit';
   status: string;
+  /** Fenêtre d'avertissement (fichiers ou polices manquants…). */
+  notice: { title: string; sections: { heading: string; items: string[]; hint?: string }[] } | null;
 
   // --- actions
   mutate: (fn: (p: Project) => void, coalesce?: string) => void;
@@ -63,6 +65,7 @@ interface State {
   updateEffect: (layerId: string, fxId: string, patch: Partial<Effect>, coalesce?: string) => void;
   removeEffect: (layerId: string, fxId: string) => void;
   moveEffect: (layerId: string, fxId: string, dir: -1 | 1) => void;
+  addFont: (font: ProjectFont) => void;
   addMask: (layerId: string, bounds: { x: number; y: number; w: number; h: number }) => void;
   applyPreset: (layerId: string, fn: (l: Layer, sc: Scene, t: number) => void) => void;
   updateScene: (patch: Partial<Scene>, coalesce?: string) => void;
@@ -106,6 +109,7 @@ export const useStore = create<State>((set, get) => ({
   showGrid: false,
   zoom: 'fit',
   status: 'Prêt',
+  notice: null,
 
   mutate: (fn, coalesce) => {
     const s = get();
@@ -353,6 +357,12 @@ export const useStore = create<State>((set, get) => ({
       if (i < 0 || j < 0 || j >= l.effects.length) return;
       [l.effects[i], l.effects[j]] = [l.effects[j], l.effects[i]];
     });
+  },
+  addFont: (font) => {
+    get().mutate((p) => {
+      p.fonts = [...(p.fonts ?? []).filter((f) => f.family !== font.family), font];
+    });
+    set({ status: `Police « ${font.family} » ajoutée au projet` });
   },
   addMask: (layerId, b) => {
     const { sceneId } = get();

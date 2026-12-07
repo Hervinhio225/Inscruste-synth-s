@@ -11,6 +11,8 @@ const MIME = {
   '.css': 'text/css',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
@@ -29,10 +31,11 @@ const MIME = {
   '.flac': 'audio/flac',
 };
 
-/** Chemins des fichiers vidéo et son utilisés par le projet : seuls ceux-là sont servis. */
+/** Chemins des fichiers vidéo, son et police utilisés par le projet : seuls ceux-là sont servis. */
 function mediaPaths(project) {
   const set = new Set();
   for (const sc of (project && project.scenes) || []) for (const l of sc.layers || []) if (l.mediaPath) set.add(path.normalize(l.mediaPath));
+  for (const f of (project && project.fonts) || []) if (f.mediaPath) set.add(path.normalize(f.mediaPath));
   return set;
 }
 

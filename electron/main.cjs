@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, screen } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { startOutputServer } = require('./output-server.cjs');
+const { savePackage, openPackage } = require('./package.cjs');
 
 const DEV_URL = process.env.INCRUSTE_DEV_URL;
 const OUTPUT_PORT = Number(process.env.INCRUSTE_OUTPUT_PORT || 5250);
@@ -44,16 +45,35 @@ ipcMain.handle('project:save', async (_e, json, currentPath) => {
     if (r.canceled || !r.filePath) return null;
     target = r.filePath;
   }
-  await fs.writeFile(target, json, 'utf8');
-  return target;
+  if (!/\.incruste$/i.test(target)) target += '.incruste';
+  try {
+    const r = await savePackage(target, json, app.getVersion());
+    return { path: target, missing: r.missing, files: r.files };
+  } catch (e) {
+    return { path: null, error: String((e && e.message) || e) };
+  }
 });
+
+// Les paquets ouverts sont extraits ici (un dossier par paquet, remplacé à chaque ouverture).
+const cacheRoot = () => path.join(app.getPath('userData'), 'paquets');
+
+async function openFile(file) {
+  try {
+    const r = await openPackage(file, cacheRoot());
+    return { path: file, json: r.json, missing: r.missing, packaged: r.packaged };
+  } catch (e) {
+    return { path: file, json: null, error: String((e && e.message) || e) };
+  }
+}
 
 ipcMain.handle('project:open', async () => {
   const r = await dialog.showOpenDialog({ filters: FILTERS, properties: ['openFile'] });
   if (r.canceled || !r.filePaths[0]) return null;
-  const json = await fs.readFile(r.filePaths[0], 'utf8');
-  return { path: r.filePaths[0], json };
+  return openFile(r.filePaths[0]);
 });
+
+// Ouverture directe (glisser-déposer d'un .incruste sur la fenêtre).
+ipcMain.handle('project:open-path', (_e, file) => (file && /\.incruste$/i.test(file) ? openFile(file) : null));
 
 // ---- Sorties ----
 ipcMain.on('output:project', (_e, p) => output && output.setProject && output.setProject(p));

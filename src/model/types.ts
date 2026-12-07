@@ -167,9 +167,22 @@ export interface RundownItem {
   fields: Record<string, string>;
 }
 
+/** Police importée dans le projet : elle voyage avec le paquet .incruste. */
+export interface ProjectFont {
+  id: string;
+  /** Nom de famille utilisé par les calques texte. */
+  family: string;
+  fileName: string;
+  /** Fichier sur le disque (application de bureau). */
+  mediaPath?: string;
+  /** Données de la police (version navigateur). */
+  src?: string;
+}
+
 export interface Project {
   version: 1;
   name: string;
   scenes: Scene[];
   rundown: RundownItem[];
+  fonts?: ProjectFont[];
 }
