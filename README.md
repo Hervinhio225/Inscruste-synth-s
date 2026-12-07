@@ -7,6 +7,7 @@ Logiciel de bureau pour créer et lancer des synthés TV en direct. Deux grandes
 - **Masques** : outil Masque (M) sur un calque, puis anime la largeur ou la position du masque pour révéler ; option inverser.
 - **Formes** : rectangle (R) et ellipse (E), remplissage uni ou dégradé, arrondi, trait.
 - **Texte** : alignement, interligne, largeur max (un nom trop long rétrécit tout seul).
+- **Vidéos et sons** : glisse un fichier sur la fenêtre (ou outil I, ou Fichier › Importer). Vidéos WebM (avec transparence VP9), MP4 ; sons MP3, WAV, M4A, OGG. Ils démarrent à l'image choisie (barre déplaçable dans la ligne de temps), volume animable, lecture en boucle possible. Les fichiers restent à leur place sur le disque.
 - **Bibliothèque** : effets et animations toutes faites à glisser sur un calque (Fondu, Glisser, Zoom rebond, Volet, Mise au point, Reflet, Glitch d'entrée, Lueur qui pulse…).
 - **Séquence** : conducteur, Prévisualisation et Antenne, plusieurs couches simultanées, formulaire du direct (champs modifiables), touches F2 Antenne, F3 Retirer, F4 Tout retirer.
 
@@ -32,6 +33,7 @@ L'application ouvre un petit serveur local sur le port 5250 (visible dans la Sé
 - **vMix** : Add Input › Web Browser, même adresse.
 - **Depuis un autre ordinateur du réseau** : remplace `localhost` par l'adresse IP du poste Incruste.
 - **Second écran** : dans la Séquence, choisis l'écran et le fond (noir, vert, transparent) puis « Ouvrir ». Échap ferme la fenêtre d'antenne.
+- Le son des vidéos et des calques son sort aussi dans OBS / vMix ; dans la Séquence, l'icône haut-parleur de l'écran Antenne active ou coupe l'écoute sur l'ordinateur.
 - Options de l'adresse : `?bg=black`, `?bg=green`, `?w=1280&h=720`.
 
 ## Raccourcis

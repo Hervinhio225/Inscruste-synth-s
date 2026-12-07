@@ -10,13 +10,27 @@ export interface MonitorLayer {
   fields?: Record<string, string>;
   /** Plus la couche est haute, plus le synthé est dessiné au-dessus. */
   channel: number;
+  /** Horloge des médias en secondes (par défaut : t / fps). */
+  clock?: number;
 }
 
 /** Moniteur vidéo 16:9 : affiche une pile de synthés, lue à chaque image via `getLayers`. */
-export function Monitor({ getLayers, width = 1920, height = 1080 }: { getLayers: () => MonitorLayer[]; width?: number; height?: number }) {
+export function Monitor({
+  getLayers,
+  width = 1920,
+  height = 1080,
+  audio = false,
+}: {
+  getLayers: () => MonitorLayer[];
+  width?: number;
+  height?: number;
+  audio?: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const getter = useRef(getLayers);
   getter.current = getLayers;
+  const audioRef = useRef(audio);
+  audioRef.current = audio;
 
   useEffect(() => {
     const el = host.current!;
@@ -24,7 +38,7 @@ export function Monitor({ getLayers, width = 1920, height = 1080 }: { getLayers:
     const renderers = new Map<string, SceneRenderer>();
     let disposed = false;
     (async () => {
-      await app.init({ backgroundAlpha: 0, antialias: true, resizeTo: el, autoDensity: true, resolution: window.devicePixelRatio || 1 });
+      await app.init({ preference: 'webgl', backgroundAlpha: 0, antialias: true, resizeTo: el, autoDensity: true, resolution: window.devicePixelRatio || 1 });
       if (disposed) {
         app.destroy(true);
         return;
@@ -51,11 +65,12 @@ export function Monitor({ getLayers, width = 1920, height = 1080 }: { getLayers:
           seen.add(l.key);
           let r = renderers.get(l.key);
           if (!r) {
-            r = new SceneRenderer();
+            r = new SceneRenderer({ audio: audioRef.current });
             renderers.set(l.key, r);
             content.addChild(r.root);
           }
-          r.render(l.scene, l.t, l.fields, scale);
+          r.audio = audioRef.current;
+          r.render(l.scene, l.t, l.fields, scale, l.clock);
           content.setChildIndex(r.root, Math.min(i, content.children.length - 1));
         });
         for (const [k, r] of renderers)

@@ -24,6 +24,7 @@ function createWindow() {
       contextIsolation: true,
       // Le direct doit continuer quand la fenêtre est réduite ou masquée.
       backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
     },
   });
   if (DEV_URL) mainWin.loadURL(DEV_URL);
@@ -57,6 +58,7 @@ ipcMain.handle('project:open', async () => {
 // ---- Sorties ----
 ipcMain.on('output:project', (_e, p) => output && output.setProject && output.setProject(p));
 ipcMain.on('output:live', (_e, l) => output && output.setLive && output.setLive(l));
+ipcMain.on('output:allow-media', (_e, p) => output && output.allowMedia && output.allowMedia(p));
 
 function displaysInfo() {
   const primary = screen.getPrimaryDisplay().id;
@@ -83,7 +85,8 @@ ipcMain.handle('output:screen', (_e, opts) => {
   }
   if (!output || !output.port) return false;
   const d = screen.getAllDisplays().find((x) => x.id === opts.displayId) || screen.getPrimaryDisplay();
-  const url = `http://localhost:${output.port}/output.html?bg=${encodeURIComponent(opts.bg || 'black')}`;
+  // Le son est déjà joué par l'écoute antenne de l'application : la fenêtre plein écran reste muette.
+  const url = `http://localhost:${output.port}/output.html?audio=0&bg=${encodeURIComponent(opts.bg || 'black')}`;
   if (screenWin) screenWin.close();
   screenWin = new BrowserWindow({
     x: d.bounds.x,
@@ -95,7 +98,7 @@ ipcMain.handle('output:screen', (_e, opts) => {
     backgroundColor: '#000000',
     title: 'Incruste · Antenne',
     autoHideMenuBar: true,
-    webPreferences: { backgroundThrottling: false },
+    webPreferences: { backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   // Échap ferme la fenêtre d'antenne.
   screenWin.webContents.on('before-input-event', (_ev, input) => {

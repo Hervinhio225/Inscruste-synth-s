@@ -32,14 +32,14 @@ export function EditorCanvas() {
     const el = host.current!;
     let disposed = false;
     const app = new Application();
-    const renderer = new SceneRenderer();
+    const renderer = new SceneRenderer({ audio: true, placeholders: true });
     let pan = { x: 0, y: 0 };
     let drag: Drag | null = null;
     let view = { scale: 1, ox: 0, oy: 0 };
     let cleanup = () => {};
 
     (async () => {
-      await app.init({ backgroundAlpha: 0, antialias: true, resizeTo: el, autoDensity: true, resolution: window.devicePixelRatio || 1 });
+      await app.init({ preference: 'webgl', backgroundAlpha: 0, antialias: true, resizeTo: el, autoDensity: true, resolution: window.devicePixelRatio || 1 });
       if (disposed) {
         app.destroy(true);
         return;

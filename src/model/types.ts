@@ -26,7 +26,7 @@ export interface AnimProp {
   keys: Keyframe[];
 }
 
-export const ANIM_PROPS = ['x', 'y', 'scale', 'rotation', 'opacity', 'width', 'height', 'blur'] as const;
+export const ANIM_PROPS = ['x', 'y', 'scale', 'rotation', 'opacity', 'width', 'height', 'blur', 'volume'] as const;
 export type AnimPropName = (typeof ANIM_PROPS)[number];
 
 export const PROP_LABELS: Record<AnimPropName, string> = {
@@ -38,9 +38,10 @@ export const PROP_LABELS: Record<AnimPropName, string> = {
   width: 'Largeur',
   height: 'Hauteur',
   blur: 'Flou',
+  volume: 'Volume',
 };
 
-export type LayerKind = 'text' | 'rect' | 'image';
+export type LayerKind = 'text' | 'rect' | 'image' | 'video' | 'audio';
 
 /** Effet appliqué à un calque ; ses paramètres numériques sont animables. */
 export interface Effect {
@@ -110,7 +111,35 @@ export interface ImageLayer extends LayerBase {
   naturalH: number;
 }
 
-export type Layer = TextLayer | RectLayer | ImageLayer;
+/** Vidéo ou son : un fichier qui se lit à partir d'une image donnée de la ligne de temps. */
+export interface MediaFields {
+  /** Chemin du fichier sur l'ordinateur (application de bureau). */
+  mediaPath?: string;
+  /** Adresse utilisable directement (version navigateur : blob:, ou http:). */
+  src?: string;
+  fileName: string;
+  /** Image de la ligne de temps où la lecture commence. */
+  startFrame: number;
+  /** Durée du fichier en secondes (lue à l'import). */
+  mediaDuration: number;
+  loop: boolean;
+}
+
+export interface VideoLayer extends LayerBase, MediaFields {
+  kind: 'video';
+  naturalW: number;
+  naturalH: number;
+  /** Le son de la vidéo est coupé. */
+  muted: boolean;
+}
+
+export interface AudioLayer extends LayerBase, MediaFields {
+  kind: 'audio';
+}
+
+export type MediaLayer = VideoLayer | AudioLayer;
+
+export type Layer = TextLayer | RectLayer | ImageLayer | VideoLayer | AudioLayer;
 
 export interface Scene {
   id: string;

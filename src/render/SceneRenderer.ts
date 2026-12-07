@@ -9,9 +9,10 @@ import {
   RGBSplitFilter,
   AdjustmentFilter,
 } from 'pixi-filters';
-import { BlurFilter, Container, FillGradient, Filter, Graphics, Point, Sprite, Text, Texture } from 'pixi.js';
+import { BlurFilter, Container, FillGradient, Filter, Graphics, Point, Sprite, Text, Texture, VideoSource } from 'pixi.js';
 import { evalLayer, evalProp } from '../model/anim';
-import type { Effect, Layer, RectLayer, Scene } from '../model/types';
+import type { Effect, Layer, MediaLayer, RectLayer, Scene } from '../model/types';
+import { mediaUrl } from './media';
 import { createSweepFilter, updateSweep } from './sweepFilter';
 
 interface FxSlot {
@@ -33,6 +34,10 @@ interface Node {
   gradient?: FillGradient;
   blur?: BlurFilter;
   fx: Map<string, FxSlot>;
+  media?: HTMLVideoElement | HTMLAudioElement;
+  mediaUrl?: string;
+  videoTex?: Texture;
+  lastClock?: number;
   /** Taille locale (avant échelle) utilisée pour l'ancrage, la sélection et le test de clic. */
   w: number;
   h: number;
@@ -79,13 +84,23 @@ function hash(n: number): number {
 export class SceneRenderer {
   readonly root = new Container();
   private nodes = new Map<string, Node>();
+  /** Le son des vidéos et des calques son est-il audible dans ce rendu ? */
+  audio: boolean;
+  /** Montrer un cadre à la place d'une image ou d'une vidéo pas encore chargée (Éditeur seulement, jamais à l'antenne). */
+  placeholders: boolean;
+
+  constructor(opts: { audio?: boolean; placeholders?: boolean } = {}) {
+    this.audio = opts.audio ?? false;
+    this.placeholders = opts.placeholders ?? false;
+  }
 
   /**
    * Rendu de la scène à l'image `t`.
    * @param overrides textes remplacés (champs du direct)
    * @param pixelScale taille d'un pixel du synthé à l'écran, pour que les effets gardent la même allure
    */
-  render(scene: Scene, t: number, overrides?: Record<string, string>, pixelScale = 1) {
+  render(scene: Scene, t: number, overrides?: Record<string, string>, pixelScale = 1, clock?: number) {
+    const clk = clock ?? t / scene.fps;
     const seen = new Set<string>();
     const order: Container[] = [];
     const masks = new Set<string>();
@@ -96,16 +111,17 @@ export class SceneRenderer {
       seen.add(layer.id);
       let node = this.nodes.get(layer.id);
       if (!node || node.kind !== layer.kind) {
-        if (node) node.root.destroy({ children: true });
+        if (node) this.destroyNode(node);
         node = this.createNode(layer);
         this.nodes.set(layer.id, node);
       }
       this.updateNode(node, layer, t, scene.fps, overrides?.[layer.id], pixelScale);
+      if (layer.kind === 'video' || layer.kind === 'audio') this.syncMedia(node, layer, t, clk, scene.fps);
       order.push(node.root);
     }
     for (const [id, node] of this.nodes) {
       if (!seen.has(id)) {
-        node.root.destroy({ children: true });
+        this.destroyNode(node);
         this.nodes.delete(id);
       }
     }
@@ -145,6 +161,8 @@ export class SceneRenderer {
     } else if (layer.kind === 'text') {
       node.text = new Text({ text: '' });
       root.addChild(node.text);
+    } else if (layer.kind === 'audio') {
+      // Pas d'image : le son se lit sans rien afficher.
     } else {
       node.sprite = new Sprite();
       root.addChild(node.sprite);
@@ -152,6 +170,75 @@ export class SceneRenderer {
       root.addChild(node.gfx);
     }
     return node;
+  }
+
+  private destroyNode(node: Node) {
+    if (node.media) {
+      node.media.pause();
+      node.media.removeAttribute('src');
+      node.media.load();
+    }
+    node.videoTex?.destroy(true);
+    node.root.destroy({ children: true });
+  }
+
+  /** Charge le fichier du calque (si besoin) et cale sa lecture sur l'horloge du synthé. */
+  private syncMedia(node: Node, layer: MediaLayer, t: number, clock: number, fps: number) {
+    const url = mediaUrl(layer);
+    if (url !== node.mediaUrl) {
+      node.mediaUrl = url;
+      if (node.media) {
+        node.media.pause();
+        node.media.removeAttribute('src');
+      }
+      node.videoTex?.destroy(true);
+      node.videoTex = undefined;
+      node.media = undefined;
+      if (!url) return;
+      const el = document.createElement(layer.kind === 'video' ? 'video' : 'audio');
+      el.crossOrigin = 'anonymous';
+      el.preload = 'auto';
+      // Si le fichier n'est pas encore autorisé par le serveur (projet pas encore transmis), on réessaie.
+      el.addEventListener('error', () => {
+        if (node.mediaUrl === url) setTimeout(() => node.mediaUrl === url && (node.mediaUrl = undefined), 800);
+      });
+      el.src = url;
+      if (el instanceof HTMLVideoElement) el.playsInline = true;
+      node.media = el;
+    }
+    const el = node.media;
+    if (!el) return;
+    // La texture n'est créée qu'une fois la taille de la vidéo connue, sinon l'envoi au GPU échoue.
+    if (el instanceof HTMLVideoElement && !node.videoTex && el.readyState >= 2 && el.videoWidth > 0) {
+      const source = new VideoSource({ resource: el, autoPlay: false, autoLoad: true });
+      node.videoTex = new Texture({ source });
+    }
+    const v = evalProp(layer.props.volume ?? { value: 100, keys: [] }, t);
+    const muted = !this.audio || !layer.visible || (layer.kind === 'video' && layer.muted);
+    el.muted = muted;
+    el.volume = Math.max(0, Math.min(1, v / 100));
+
+    const local = clock - layer.startFrame / fps;
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : layer.mediaDuration;
+    const active = local >= 0 && (layer.loop || dur <= 0 || local < dur);
+    const prev = node.lastClock;
+    node.lastClock = clock;
+    if (node.sprite) node.sprite.visible = active && !!node.videoTex;
+    if (!active) {
+      if (!el.paused) el.pause();
+      return;
+    }
+    const target = layer.loop && dur > 0 ? local % dur : Math.min(local, Math.max(0, dur - 0.001));
+    // L'horloge avance en temps réel ? alors on lit ; sinon (on fait défiler à la main) on se cale image par image.
+    const d = prev == null ? 0 : clock - prev;
+    const playing = d > 0 && d < 0.2;
+    if (playing) {
+      if (el.paused) el.play().catch(() => undefined);
+      if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target;
+    } else {
+      if (!el.paused) el.pause();
+      if (Math.abs(el.currentTime - target) > 0.5 / fps) el.currentTime = target;
+    }
   }
 
   private drawShape(node: Node, layer: RectLayer, w: number, h: number) {
@@ -232,6 +319,22 @@ export class SceneRenderer {
       node.text.y = (natH - natH * fit) / 2;
       node.w = boxW;
       node.h = natH;
+    } else if (layer.kind === 'video' && node.sprite && node.gfx) {
+      const w = Math.max(0, v.width);
+      const h = Math.max(0, v.height);
+      node.gfx.clear();
+      if (node.videoTex) {
+        if (node.sprite.texture !== node.videoTex) node.sprite.texture = node.videoTex;
+        node.sprite.width = w;
+        node.sprite.height = h;
+      } else if (this.placeholders) {
+        node.gfx.rect(0, 0, w, h).fill({ color: 0x1d2433, alpha: 0.8 }).stroke({ width: 2, color: 0x58c7ff });
+      }
+      node.w = w;
+      node.h = h;
+    } else if (layer.kind === 'audio') {
+      node.w = 0;
+      node.h = 0;
     } else if (layer.kind === 'image' && node.sprite && node.gfx) {
       const w = Math.max(0, v.width);
       const h = Math.max(0, v.height);
@@ -244,6 +347,8 @@ export class SceneRenderer {
         node.sprite.height = h;
       } else {
         node.sprite.visible = false;
+      }
+      if (!tex && this.placeholders) {
         // Emplacement vide : cadre barré pour montrer où ira l'image.
         node.gfx.rect(0, 0, w, h).fill({ color: 0x2a2c33, alpha: 0.8 }).stroke({ width: 2, color: 0x6b6f7d });
         node.gfx.moveTo(0, 0).lineTo(w, h).moveTo(w, 0).lineTo(0, h).stroke({ width: 1, color: 0x6b6f7d });
@@ -411,6 +516,10 @@ export class SceneRenderer {
   }
 
   destroy() {
+    for (const n of this.nodes.values()) if (n.media) {
+      n.media.pause();
+      n.media.removeAttribute('src');
+    }
     this.root.destroy({ children: true });
     this.nodes.clear();
   }

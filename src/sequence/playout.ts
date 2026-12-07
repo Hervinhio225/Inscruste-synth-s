@@ -11,6 +11,8 @@ export interface LiveInstance {
   fields: Record<string, string>;
   phase: Phase;
   t: number;
+  /** Secondes écoulées depuis la prise d'antenne : horloge des vidéos et des sons. */
+  elapsed: number;
 }
 
 interface PlayoutState {
@@ -34,7 +36,7 @@ export const usePlayout = create<PlayoutState>((set, get) => ({
   take: (item, scene) => {
     // Un seul synthé par couche : l'ancien sort quand le nouveau entre.
     const live = get().live.map((l) => (l.channel === item.channel && l.phase !== 'out' ? { ...l, phase: 'out' as Phase, t: -1 } : l));
-    live.push({ key: `live${++n}`, itemId: item.id, sceneId: scene.id, channel: item.channel, fields: { ...item.fields }, phase: 'in', t: 0 });
+    live.push({ key: `live${++n}`, itemId: item.id, sceneId: scene.id, channel: item.channel, fields: { ...item.fields }, phase: 'in', t: 0, elapsed: 0 });
     set({ live });
   },
   takeOut: (itemId) =>
@@ -60,7 +62,7 @@ export const usePlayout = create<PlayoutState>((set, get) => ({
         t = len > 0 ? sc.inEnd + ((t - sc.inEnd) % len) : sc.inEnd;
       }
       if (phase === 'out' && t >= sc.duration) continue; // terminé : retiré de l'antenne
-      next.push({ ...inst, t, phase });
+      next.push({ ...inst, t, phase, elapsed: inst.elapsed + dt });
     }
     set({ live: next });
   },

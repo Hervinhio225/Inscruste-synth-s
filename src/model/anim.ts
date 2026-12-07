@@ -72,10 +72,18 @@ export function evalProp(p: AnimProp, t: number): number {
 
 export type Evaluated = Record<AnimPropName, number>;
 
+const DEFAULTS: Record<AnimPropName, number> = { x: 0, y: 0, scale: 100, rotation: 0, opacity: 100, width: 400, height: 120, blur: 0, volume: 100 };
+
 export function evalLayer(layer: Layer, t: number): Evaluated {
   const out = {} as Evaluated;
-  for (const name of ANIM_PROPS) out[name] = evalProp(layer.props[name], t);
+  // Les projets plus anciens n'ont pas toutes les propriétés : valeur par défaut.
+  for (const name of ANIM_PROPS) out[name] = layer.props[name] ? evalProp(layer.props[name], t) : DEFAULTS[name];
   return out;
+}
+
+/** Complète les propriétés manquantes d'un calque (projets enregistrés avec une version plus ancienne). */
+export function ensureProps(layer: Layer) {
+  for (const name of ANIM_PROPS) if (!layer.props[name]) layer.props[name] = { value: DEFAULTS[name], keys: [] };
 }
 
 let counter = 0;
@@ -101,6 +109,7 @@ export function defaultProps(over: Partial<Record<AnimPropName, AnimProp>> = {})
     width: prop(400),
     height: prop(120),
     blur: prop(0),
+    volume: prop(100),
     ...over,
   };
 }
@@ -120,7 +129,7 @@ export function getProp(layer: Layer, path: PropPath): AnimProp | undefined {
     const [, id, key] = path.split(':');
     return layer.effects?.find((e) => e.id === id)?.params[key];
   }
-  return layer.props[path as AnimPropName];
+  return layer.props[path as AnimPropName] ?? undefined;
 }
 
 /** Toutes les propriétés animables d'un calque (transformations puis effets). */

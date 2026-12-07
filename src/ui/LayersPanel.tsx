@@ -8,6 +8,8 @@ import { applyLibItem, readLibItem } from './LibraryPanel';
 export function kindIcon(l: Layer) {
   if (l.kind === 'text') return <Icon.text />;
   if (l.kind === 'image') return <Icon.image />;
+  if (l.kind === 'video') return <Icon.video />;
+  if (l.kind === 'audio') return <Icon.audio />;
   if (l.kind === 'rect' && l.shape === 'ellipse') return <Icon.ellipse />;
   return <Icon.rect />;
 }
