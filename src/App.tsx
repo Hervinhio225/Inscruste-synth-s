@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { defaultProps, ensureProps, prop } from './model/anim';
-import { AUDIO_EXT, VIDEO_EXT, setMediaBase } from './render/media';
+import { AUDIO_EXT, CONVERT_EXT, VIDEO_EXT, mediaUrl, setMediaBase } from './render/media';
 import { ExportDialog } from './export/ExportDialog';
 import { missingFonts, primaryFamily, syncFonts } from './render/fonts';
 import { demoProject } from './model/demo';
@@ -35,6 +35,10 @@ declare global {
       saveProject: (json: string, path: string | null) => Promise<SaveResult>;
       openProject: () => Promise<OpenResult>;
       openProjectPath?: (path: string) => Promise<OpenResult>;
+      media?: {
+        convert: (path: string) => Promise<{ path?: string; cached?: boolean; error?: string }>;
+        onConvertProgress: (cb: (path: string, progress: number) => void) => void;
+      };
       exporter?: {
         check: () => Promise<{ ok: boolean; version?: string }>;
         choose: (format: string, name: string) => Promise<{ file?: string; dir?: string; prefix?: string } | null>;
@@ -172,9 +176,9 @@ function readImage(file: File): Promise<{ src: string; w: number; h: number }> {
   });
 }
 
-function readMedia(file: File, kind: 'video' | 'audio'): Promise<{ url: string; w: number; h: number; duration: number }> {
+function readMedia(file: File | string, kind: 'video' | 'audio'): Promise<{ url: string; w: number; h: number; duration: number }> {
   return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
+    const url = typeof file === 'string' ? file : URL.createObjectURL(file);
     const el = document.createElement(kind);
     el.preload = 'metadata';
     el.onloadedmetadata = () =>
@@ -189,16 +193,38 @@ function readMedia(file: File, kind: 'video' | 'audio'): Promise<{ url: string; 
   });
 }
 
+let convertingName = '';
+
 /** Ajoute une vidéo ou un son au synthé : la lecture démarre à la tête de lecture. */
 async function placeMedia(file: File, kind: 'video' | 'audio', x?: number, y?: number) {
-  const info = await readMedia(file, kind);
   const st = useStore.getState();
-  const path = window.incruste?.pathForFile?.(file) || undefined;
-  if (path) window.incruste?.output.allowMedia?.(path);
-  else useStore.getState().set({ status: 'Version navigateur : le média ne sera pas enregistré avec le projet' });
+  let path = window.incruste?.pathForFile?.(file) || undefined;
+  let fileName = file.name;
+  let info: Awaited<ReturnType<typeof readMedia>>;
+  let after = '';
+  if (kind === 'video' && path && CONVERT_EXT.test(file.name) && window.incruste?.media) {
+    // MOV (ProRes…), AVI, MKV… : convertis une fois en WebM (transparence et son gardés), puis gardés en cache.
+    convertingName = file.name;
+    st.set({ status: `Conversion de ${file.name}…` });
+    const r = await window.incruste.media.convert(path);
+    convertingName = '';
+    if (!r.path) {
+      st.set({ status: `Impossible de convertir ${file.name} : ${r.error ?? 'erreur inconnue'}` });
+      return;
+    }
+    path = r.path;
+    fileName = file.name.replace(/\.[^.]+$/, '') + '.webm';
+    window.incruste.output.allowMedia?.(path);
+    info = await readMedia(mediaUrl({ mediaPath: path }), kind);
+    after = `${file.name} converti en WebM${r.cached ? ' (déjà converti)' : ''} et ajouté`;
+  } else {
+    info = await readMedia(file, kind);
+    if (path) window.incruste?.output.allowMedia?.(path);
+    else st.set({ status: 'Version navigateur : le média ne sera pas enregistré avec le projet' });
+  }
   const common = {
     name: file.name.replace(/\.[^.]+$/, ''),
-    fileName: file.name,
+    fileName,
     mediaPath: path,
     src: path ? undefined : info.url,
     startFrame: st.time,
@@ -222,6 +248,7 @@ async function placeMedia(file: File, kind: 'video' | 'audio', x?: number, y?: n
   } else {
     st.addLayer('audio', 0, 0, common as never);
   }
+  if (after) st.set({ status: after });
 }
 
 function mediaKind(f: File): 'image' | 'video' | 'audio' | null {
@@ -540,6 +567,13 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
+  // Progression des conversions de vidéos à l'import.
+  useEffect(() => {
+    window.incruste?.media?.onConvertProgress((_p, v) => {
+      if (convertingName) useStore.getState().set({ status: `Conversion de ${convertingName} : ${Math.round(v * 100)} %` });
+    });
+  }, []);
+
   // Polices du projet : chargées dès qu'elles apparaissent (import, ouverture d'un paquet).
   useEffect(() => {
     syncFonts(useStore.getState().project.fonts);
@@ -726,7 +760,7 @@ export function App() {
       <input
         ref={imageInput}
         type="file"
-        accept="image/png,image/jpeg,image/svg+xml,image/webp,video/*,audio/*,.webm,.mov,.mp4,.mp3,.wav,.m4a,.ogg"
+        accept="image/png,image/jpeg,image/svg+xml,image/webp,video/*,audio/*,.webm,.mov,.mp4,.avi,.mkv,.mxf,.mp3,.wav,.m4a,.ogg"
         hidden
         onChange={async (e) => {
           const f = e.target.files?.[0];

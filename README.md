@@ -61,11 +61,17 @@ Fichier › Exporter… (Ctrl+E) exporte le synthé affiché dans l'éditeur, à
 | JPEG | non (fond au choix) | image légère |
 | Séquence PNG | oui | une image par image du synthé, dans un dossier |
 | WebM (VP9) | oui | OBS, vMix, web |
-| ProRes 4444 (.mov) | oui | montage, serveurs de diffusion |
+| MOV · ProRes 4444 | oui | montage, serveurs de diffusion |
+| MOV · Animation (QuickTime RLE) | oui | montage, sans perte (fichier lourd) |
+| AVI · UT Video | oui | vMix, logiciels Windows, sans perte |
+| MOV · H.264 | non (fond au choix) | QuickTime, Mac |
 | MP4 (H.264) | non (fond au choix) | lecture partout |
 | GIF | oui | réseaux, messageries |
 
-Plage : synthé complet, Entrée seule ou Sortie seule. Les calques son sont mixés dans WebM, ProRes et MP4.
+Plage : synthé complet, Entrée seule ou Sortie seule. Les calques son sont mixés dans toutes les vidéos sauf le GIF.
+
+À l'import, les vidéos MOV (ProRes, Animation…), AVI, MKV, MXF… sont converties une fois en WebM VP9
+(transparence et son gardés) dans le dossier de l'application, puis utilisées comme les autres vidéos.
 Les vidéos sont encodées par FFmpeg, fourni avec l'application (`ffmpeg-static`) ; à défaut, celui installé sur l'ordinateur.
 
 ## Raccourcis

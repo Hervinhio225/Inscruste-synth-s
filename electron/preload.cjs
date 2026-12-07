@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld('incruste', {
   platform: process.platform,
   // Chemin sur le disque d'un fichier glissé ou choisi (vidéos et sons restent à leur place).
   pathForFile: (file) => webUtils.getPathForFile(file),
+  media: {
+    convert: (p) => ipcRenderer.invoke('media:convert', p),
+    onConvertProgress: (cb) => ipcRenderer.on('media:convert-progress', (_e, p, v) => cb(p, v)),
+  },
   exporter: {
     check: () => ipcRenderer.invoke('export:check'),
     choose: (format, name) => ipcRenderer.invoke('export:choose', format, name),

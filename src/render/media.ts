@@ -13,5 +13,7 @@ export function mediaUrl(m: Pick<MediaFields, 'mediaPath' | 'src'>): string {
   return m.src ?? '';
 }
 
-export const VIDEO_EXT = /\.(webm|mp4|m4v|mov|ogv)$/i;
+export const VIDEO_EXT = /\.(webm|mp4|m4v|mov|ogv|avi|mkv|mxf|wmv|flv|mpg|mpeg|m2ts|mts|3gp)$/i;
+/** Vidéos que le moteur ne lit pas (ou pas toujours) : converties en WebM à l'import. */
+export const CONVERT_EXT = /\.(mov|avi|mkv|mxf|wmv|flv|mpg|mpeg|m2ts|mts|3gp)$/i;
 export const AUDIO_EXT = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus)$/i;

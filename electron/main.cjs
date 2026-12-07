@@ -84,6 +84,9 @@ const EXPORT_FILTERS = {
   mp4: { name: 'Vidéo MP4', extensions: ['mp4'] },
   prores: { name: 'Vidéo ProRes 4444', extensions: ['mov'] },
   gif: { name: 'Image animée GIF', extensions: ['gif'] },
+  mov: { name: 'Vidéo QuickTime H.264', extensions: ['mov'] },
+  qtrle: { name: 'Vidéo QuickTime Animation', extensions: ['mov'] },
+  avi: { name: 'Vidéo AVI UT Video', extensions: ['avi'] },
 };
 let lastExportDir = null;
 
@@ -113,6 +116,11 @@ ipcMain.handle('export:frame', (_e, id, buf) => exporter.writeFrame(id, buf));
 ipcMain.handle('export:finish', (_e, id) => exporter.finishVideo(id));
 ipcMain.handle('export:cancel', (_e, id) => exporter.cancelVideo(id));
 ipcMain.handle('export:write', (_e, file, buf) => exporter.writeFile(file, buf));
+ipcMain.handle('media:convert', (e, src) =>
+  exporter
+    .convertMedia(src, path.join(app.getPath('userData'), 'conversions'), (p) => e.sender.send('media:convert-progress', src, p))
+    .catch((err) => ({ error: String(err.message || err) })),
+);
 ipcMain.handle('export:reveal', (_e, p) => shell.showItemInFolder(p));
 app.on('before-quit', () => exporter.cancelAll());
 

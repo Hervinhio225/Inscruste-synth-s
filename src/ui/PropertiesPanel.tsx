@@ -443,7 +443,7 @@ function MediaSection({ layer }: { layer: MediaLayer }) {
       )}
       {layer.kind === 'video' && isMov && (
         <p className="hint mask-hint">
-          Les .mov (ProRes) ne sont pas lisibles par le moteur de rendu. Pour une vidéo avec transparence, exporte-la en WebM (VP9 avec canal alpha).
+          Ce .mov n'a pas été converti et risque de ne pas s'afficher. Réimporte-le depuis l'application de bureau : les MOV et AVI y sont convertis automatiquement, transparence comprise.
         </p>
       )}
       <p className="hint">

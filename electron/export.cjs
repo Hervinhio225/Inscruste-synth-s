@@ -52,6 +52,23 @@ const VIDEO = {
     a: ['-c:a', 'pcm_s16le'],
     vf: 'scale=out_color_matrix=bt709',
   },
+  mov: {
+    v: ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'medium', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
+    a: ['-c:a', 'aac', '-b:a', '192k'],
+    vf: 'scale=out_color_matrix=bt709:out_range=tv',
+  },
+  qtrle: {
+    // QuickTime Animation : sans perte, avec couche alpha, lu par tous les logiciels de montage.
+    v: ['-c:v', 'qtrle', '-pix_fmt', 'argb'],
+    a: ['-c:a', 'pcm_s16le'],
+    vf: 'null',
+  },
+  avi: {
+    // UT Video : sans perte, avec couche alpha, léger à décoder (vMix, logiciels Windows).
+    v: ['-c:v', 'utvideo', '-pix_fmt', 'gbrap', '-pred', 'median'],
+    a: ['-c:a', 'pcm_s16le'],
+    vf: 'null',
+  },
   gif: {
     v: [],
     a: null,
@@ -160,4 +177,54 @@ function cancelAll() {
   for (const id of [...jobs.keys()]) cancelVideo(id);
 }
 
-module.exports = { checkFfmpeg, startVideo, writeFrame, finishVideo, cancelVideo, writeFile, cancelAll };
+/**
+ * Import : convertit une vidéo que le moteur ne sait pas lire (MOV ProRes, AVI, MKV, MXF…)
+ * en WebM VP9, en gardant la transparence et le son. Le résultat est gardé en cache.
+ */
+const converting = new Map();
+async function convertMedia(src, cacheDir, onProgress) {
+  const st = await fsp.stat(src);
+  const key = require('crypto').createHash('sha1').update(`${path.resolve(src)}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 16);
+  const out = path.join(cacheDir, `${path.basename(src).replace(/\.[^.]+$/, '').replace(/[^\w\- ]+/g, '_').slice(0, 60)}-${key}.webm`);
+  if (fs.existsSync(out)) return { path: out, cached: true };
+  if (converting.has(out)) return converting.get(out);
+  await fsp.mkdir(cacheDir, { recursive: true });
+  const tmp = `${out}.part.webm`;
+  const job = new Promise((resolve) => {
+    const args = ['-hide_banner', '-y', '-nostats', '-progress', 'pipe:1', '-i', src,
+      '-map', '0:v:0', '-map', '0:a:0?',
+      '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '24', '-deadline', 'good', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0',
+      '-c:a', 'libopus', '-b:a', '160k', tmp];
+    const proc = spawn(ffmpegPath(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    let duration = 0;
+    proc.stderr.on('data', (d) => {
+      err = (err + d).slice(-4000);
+      const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(err);
+      if (m && !duration) duration = +m[1] * 3600 + +m[2] * 60 + +m[3];
+    });
+    proc.stdout.on('data', (d) => {
+      const m = /out_time_us=(\d+)/.exec(String(d));
+      if (m && duration > 0) onProgress(Math.min(0.99, +m[1] / 1e6 / duration));
+    });
+    proc.on('error', (e) => resolve({ error: e.code === 'ENOENT' ? 'FFmpeg est introuvable sur cet ordinateur' : String(e.message || e) }));
+    proc.on('close', async (code) => {
+      if (code === 0) {
+        await fsp.rename(tmp, out);
+        resolve({ path: out });
+      } else {
+        await fsp.rm(tmp, { force: true });
+        const lines = err.trim().split('\n');
+        resolve({ error: lines[lines.length - 1] || `FFmpeg a échoué (${code})` });
+      }
+    });
+  });
+  converting.set(out, job);
+  try {
+    return await job;
+  } finally {
+    converting.delete(out);
+  }
+}
+
+module.exports = { convertMedia, checkFfmpeg, startVideo, writeFrame, finishVideo, cancelVideo, writeFile, cancelAll };

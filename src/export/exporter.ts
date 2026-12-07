@@ -3,14 +3,14 @@ import { evalProp } from '../model/anim';
 import type { Scene } from '../model/types';
 import { SceneRenderer } from '../render/SceneRenderer';
 
-export type ExportFormat = 'png' | 'jpeg' | 'pngseq' | 'webm' | 'mp4' | 'prores' | 'gif';
+export type ExportFormat = 'png' | 'jpeg' | 'pngseq' | 'webm' | 'mp4' | 'prores' | 'gif' | 'mov' | 'qtrle' | 'avi';
 export type ExportRange = 'all' | 'in' | 'out';
 
 export interface FormatDef {
   id: ExportFormat;
   label: string;
   detail: string;
-  group: 'Images' | 'Vidéos';
+  group: 'Images' | 'Vidéos transparentes' | 'Vidéos sur fond';
   /** Le format garde la transparence ? Sinon un fond est appliqué. */
   alpha: boolean;
   /** Une seule image (à la tête de lecture) ou une animation. */
@@ -24,10 +24,13 @@ export const FORMATS: FormatDef[] = [
   { id: 'png', label: 'PNG', detail: 'Image transparente à la tête de lecture', group: 'Images', alpha: true, still: true, ffmpeg: false, audio: false },
   { id: 'jpeg', label: 'JPEG', detail: 'Image sur fond uni, légère', group: 'Images', alpha: false, still: true, ffmpeg: false, audio: false },
   { id: 'pngseq', label: 'Séquence PNG', detail: 'Une image transparente par image du synthé', group: 'Images', alpha: true, still: false, ffmpeg: false, audio: false },
-  { id: 'webm', label: 'WebM', detail: 'Vidéo transparente (VP9 alpha), idéale pour OBS, vMix et le web', group: 'Vidéos', alpha: true, still: false, ffmpeg: true, audio: true },
-  { id: 'prores', label: 'ProRes 4444', detail: 'Vidéo transparente de qualité master (.mov) pour le montage et la diffusion', group: 'Vidéos', alpha: true, still: false, ffmpeg: true, audio: true },
-  { id: 'mp4', label: 'MP4', detail: 'Vidéo H.264 sur fond uni, lisible partout', group: 'Vidéos', alpha: false, still: false, ffmpeg: true, audio: true },
-  { id: 'gif', label: 'GIF', detail: 'Animation transparente pour les réseaux et les messageries', group: 'Vidéos', alpha: true, still: false, ffmpeg: true, audio: false },
+  { id: 'mp4', label: 'MP4', detail: 'H.264, lisible partout', group: 'Vidéos sur fond', alpha: false, still: false, ffmpeg: true, audio: true },
+  { id: 'mov', label: 'MOV · H.264', detail: 'QuickTime H.264, pour Mac et le montage', group: 'Vidéos sur fond', alpha: false, still: false, ffmpeg: true, audio: true },
+  { id: 'webm', label: 'WebM', detail: 'VP9 alpha, léger : idéal pour OBS, vMix et le web', group: 'Vidéos transparentes', alpha: true, still: false, ffmpeg: true, audio: true },
+  { id: 'prores', label: 'MOV · ProRes 4444', detail: 'Qualité master pour le montage et la diffusion', group: 'Vidéos transparentes', alpha: true, still: false, ffmpeg: true, audio: true },
+  { id: 'qtrle', label: 'MOV · Animation', detail: 'QuickTime Animation sans perte, lu par tous les logiciels de montage (fichier lourd)', group: 'Vidéos transparentes', alpha: true, still: false, ffmpeg: true, audio: true },
+  { id: 'avi', label: 'AVI · UT Video', detail: 'Sans perte, pour vMix et les logiciels Windows (codec UT Video requis pour Premiere)', group: 'Vidéos transparentes', alpha: true, still: false, ffmpeg: true, audio: true },
+  { id: 'gif', label: 'GIF', detail: 'Animation pour les réseaux et les messageries', group: 'Vidéos transparentes', alpha: true, still: false, ffmpeg: true, audio: false },
 ];
 
 export function formatDef(id: ExportFormat) {
