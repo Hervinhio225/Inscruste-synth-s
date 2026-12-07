@@ -1,4 +1,5 @@
 import { defaultProps, prop, uid } from './anim';
+import { newEffect } from './effects';
 import type { Project, RectLayer, Scene, TextLayer } from './types';
 
 export const ACCENT = '#ff6a3d';
@@ -51,6 +52,7 @@ function lowerThird(): Scene {
     fontWeight: '800',
     editable: true,
     fieldName: 'Nom',
+    maxWidth: 760,
     props: defaultProps({
       x: prop(186, [[8, 150], [24, 186], [110, 186], [122, 150, 'easeIn']]),
       y: prop(836),
@@ -94,6 +96,11 @@ function lowerThird(): Scene {
       opacity: prop(92),
     }),
   });
+  const shadow = newEffect('shadow');
+  shadow.params.distance.value = 10;
+  shadow.params.blur.value = 14;
+  shadow.params.alpha.value = 55;
+  bar.effects = [shadow];
   const sub = rect({
     name: 'Bandeau fonction',
     color: ACCENT,
@@ -104,6 +111,13 @@ function lowerThird(): Scene {
       height: prop(64),
     }),
   });
+  const sweep = newEffect('sweep');
+  sweep.params.pos.keys = [
+    { id: uid('k'), t: 34, v: -20, ease: 'easeInOut' },
+    { id: uid('k'), t: 74, v: 120, ease: 'easeInOut' },
+  ];
+  sweep.params.alpha.value = 45;
+  sub.effects = [sweep];
   return {
     id: 'scene_lt',
     name: 'Tiers inférieur',
@@ -143,8 +157,13 @@ function bug(): Scene {
   });
   const box = rect({
     name: 'Cartouche',
-    color: '#111216',
+    color: '#1b1d24',
+    fill: 'linear',
+    color2: '#0b0c10',
+    gradAngle: 180,
     radius: 10,
+    strokeWidth: 1.5,
+    strokeColor: '#ff6a3d',
     anchorX: 0.5,
     anchorY: 0.5,
     props: defaultProps({

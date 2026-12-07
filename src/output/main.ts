@@ -75,7 +75,7 @@ function connect() {
           renderers.set(l.key, r);
           content.addChild(r.root);
         }
-        r.render(sc, Math.max(0, l.t), l.fields);
+        r.render(sc, Math.max(0, l.t), l.fields, scale);
         content.setChildIndex(r.root, Math.min(i, content.children.length - 1));
       });
     }

@@ -42,6 +42,20 @@ export const PROP_LABELS: Record<AnimPropName, string> = {
 
 export type LayerKind = 'text' | 'rect' | 'image';
 
+/** Effet appliqué à un calque ; ses paramètres numériques sont animables. */
+export interface Effect {
+  id: string;
+  type: string;
+  enabled: boolean;
+  params: Record<string, AnimProp>;
+  colors: Record<string, string>;
+}
+
+/**
+ * Chemin d'une propriété animable : 'x', 'opacity'… ou 'fx:<idEffet>:<paramètre>'.
+ */
+export type PropPath = string;
+
 export interface LayerBase {
   id: string;
   name: string;
@@ -55,6 +69,11 @@ export interface LayerBase {
   /** Point d'ancrage relatif (0..1) dans la boîte du calque. */
   anchorX: number;
   anchorY: number;
+  /** Pile d'effets, appliqués dans l'ordre. */
+  effects?: Effect[];
+  /** Calque utilisé comme masque : seule la partie couverte par ce calque reste visible. */
+  maskId?: string;
+  maskInvert?: boolean;
 }
 
 export interface TextLayer extends LayerBase {
@@ -66,13 +85,22 @@ export interface TextLayer extends LayerBase {
   color: string;
   letterSpacing: number;
   uppercase: boolean;
+  align?: 'left' | 'center' | 'right';
+  /** Largeur maximale : au-delà, le texte rétrécit pour tenir (0 = pas de limite). */
+  maxWidth?: number;
+  lineHeight?: number;
 }
 
 export interface RectLayer extends LayerBase {
   kind: 'rect';
+  shape?: 'rect' | 'ellipse';
   color: string;
+  fill?: 'solid' | 'linear';
   color2?: string;
+  gradAngle?: number;
   radius: number;
+  strokeWidth?: number;
+  strokeColor?: string;
 }
 
 export interface ImageLayer extends LayerBase {

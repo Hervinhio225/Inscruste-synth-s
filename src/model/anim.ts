@@ -1,4 +1,4 @@
-import type { AnimProp, AnimPropName, EaseName, Keyframe, Layer } from './types';
+import type { AnimProp, AnimPropName, EaseName, Keyframe, Layer, PropPath } from './types';
 import { ANIM_PROPS } from './types';
 
 export const EASES: { name: EaseName; label: string }[] = [
@@ -112,4 +112,20 @@ export function formatTime(frame: number, fps: number): string {
   const rest = f % fps;
   const m = Math.floor(s / 60);
   return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
+}
+
+/** Retrouve une propriété animable d'un calque à partir de son chemin. */
+export function getProp(layer: Layer, path: PropPath): AnimProp | undefined {
+  if (path.startsWith('fx:')) {
+    const [, id, key] = path.split(':');
+    return layer.effects?.find((e) => e.id === id)?.params[key];
+  }
+  return layer.props[path as AnimPropName];
+}
+
+/** Toutes les propriétés animables d'un calque (transformations puis effets). */
+export function allProps(layer: Layer): AnimProp[] {
+  const out: AnimProp[] = Object.values(layer.props);
+  for (const fx of layer.effects ?? []) out.push(...Object.values(fx.params));
+  return out;
 }

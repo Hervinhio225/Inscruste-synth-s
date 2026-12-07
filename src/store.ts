@@ -1,14 +1,15 @@
 import { create } from 'zustand';
-import { defaultProps, evalProp, prop, uid } from './model/anim';
+import { defaultProps, evalProp, getProp, prop, uid } from './model/anim';
+import { newEffect } from './model/effects';
 import { ACCENT, demoProject, emptyScene } from './model/demo';
-import type { AnimPropName, EaseName, Layer, LayerKind, Project, RundownItem, Scene } from './model/types';
+import type { EaseName, Effect, Layer, LayerKind, Project, PropPath, RundownItem, Scene } from './model/types';
 
 export type Mode = 'editor' | 'sequence';
-export type Tool = 'select' | 'text' | 'rect' | 'image' | 'mask' | 'hand' | 'zoom';
+export type Tool = 'select' | 'text' | 'rect' | 'ellipse' | 'image' | 'mask' | 'hand' | 'zoom';
 
 export interface KeyRef {
   layerId: string;
-  prop: AnimPropName;
+  prop: PropPath;
   keyId: string;
 }
 
@@ -48,8 +49,8 @@ interface State {
   setPlaying: (p: boolean) => void;
   set: (partial: Partial<State>) => void;
 
-  setPropValue: (layerId: string, name: AnimPropName, v: number, coalesce?: string) => void;
-  toggleKey: (layerId: string, name: AnimPropName) => void;
+  setPropValue: (layerId: string, name: PropPath, v: number, coalesce?: string) => void;
+  toggleKey: (layerId: string, name: PropPath) => void;
   moveKey: (k: KeyRef, t: number) => void;
   setKeyEase: (k: KeyRef, ease: EaseName) => void;
   deleteKey: (k: KeyRef) => void;
@@ -58,6 +59,12 @@ interface State {
   deleteLayer: (layerId: string) => void;
   duplicateLayer: (layerId: string) => void;
   moveLayer: (layerId: string, toIndex: number) => void;
+  addEffect: (layerId: string, type: string) => void;
+  updateEffect: (layerId: string, fxId: string, patch: Partial<Effect>, coalesce?: string) => void;
+  removeEffect: (layerId: string, fxId: string) => void;
+  moveEffect: (layerId: string, fxId: string, dir: -1 | 1) => void;
+  addMask: (layerId: string, bounds: { x: number; y: number; w: number; h: number }) => void;
+  applyPreset: (layerId: string, fn: (l: Layer, sc: Scene, t: number) => void) => void;
   updateScene: (patch: Partial<Scene>, coalesce?: string) => void;
   addScene: () => void;
   deleteScene: (id: string) => void;
@@ -144,7 +151,8 @@ export const useStore = create<State>((set, get) => ({
     get().mutate((p) => {
       const l = findLayer(p, sceneId, layerId);
       if (!l) return;
-      const pr = l.props[name];
+      const pr = getProp(l, name);
+      if (!pr) return;
       if (pr.keys.length === 0) {
         pr.value = v;
         return;
@@ -159,7 +167,8 @@ export const useStore = create<State>((set, get) => ({
     get().mutate((p) => {
       const l = findLayer(p, sceneId, layerId);
       if (!l) return;
-      const pr = l.props[name];
+      const pr = getProp(l, name);
+      if (!pr) return;
       const current = evalProp(pr, time);
       const existing = pr.keys.find((k) => k.t === time);
       if (existing) {
@@ -174,7 +183,8 @@ export const useStore = create<State>((set, get) => ({
     const { sceneId } = get();
     const sc = currentScene(get());
     get().mutate((p) => {
-      const pr = findLayer(p, sceneId, k.layerId)?.props[k.prop];
+      const l = findLayer(p, sceneId, k.layerId);
+      const pr = l && getProp(l, k.prop);
       const key = pr?.keys.find((x) => x.id === k.keyId);
       if (!pr || !key) return;
       const nt = Math.max(0, Math.min(sc.duration, Math.round(t)));
@@ -185,14 +195,16 @@ export const useStore = create<State>((set, get) => ({
   setKeyEase: (k, ease) => {
     const { sceneId } = get();
     get().mutate((p) => {
-      const key = findLayer(p, sceneId, k.layerId)?.props[k.prop].keys.find((x) => x.id === k.keyId);
+      const l = findLayer(p, sceneId, k.layerId);
+      const key = l && getProp(l, k.prop)?.keys.find((x) => x.id === k.keyId);
       if (key) key.ease = ease;
     });
   },
   deleteKey: (k) => {
     const { sceneId, time } = get();
     get().mutate((p) => {
-      const pr = findLayer(p, sceneId, k.layerId)?.props[k.prop];
+      const l = findLayer(p, sceneId, k.layerId);
+      const pr = l && getProp(l, k.prop);
       if (!pr) return;
       const v = evalProp(pr, time);
       pr.keys = pr.keys.filter((x) => x.id !== k.keyId);
@@ -267,7 +279,9 @@ export const useStore = create<State>((set, get) => ({
     const { sceneId } = get();
     get().mutate((p) => {
       const sc = p.scenes.find((s) => s.id === sceneId);
-      if (sc) sc.layers = sc.layers.filter((l) => l.id !== layerId);
+      if (!sc) return;
+      sc.layers = sc.layers.filter((l) => l.id !== layerId);
+      for (const l of sc.layers) if (l.maskId === layerId) delete l.maskId;
     });
     set({ selectedLayerId: null, selectedKey: null });
   },
@@ -283,6 +297,10 @@ export const useStore = create<State>((set, get) => ({
       copy.id = id;
       copy.name = `${copy.name} copie`;
       for (const pr of Object.values(copy.props)) for (const k of pr.keys) k.id = uid('k');
+      for (const fx of copy.effects ?? []) {
+        fx.id = uid('fx');
+        for (const pr of Object.values(fx.params)) for (const k of pr.keys) k.id = uid('k');
+      }
       sc.layers.splice(i, 0, copy);
     });
     set({ selectedLayerId: id });
@@ -297,6 +315,78 @@ export const useStore = create<State>((set, get) => ({
       const [l] = sc.layers.splice(i, 1);
       sc.layers.splice(Math.max(0, Math.min(sc.layers.length, toIndex)), 0, l);
     });
+  },
+  addEffect: (layerId, type) => {
+    const { sceneId } = get();
+    const fx = newEffect(type);
+    get().mutate((p) => {
+      const l = findLayer(p, sceneId, layerId);
+      if (l) l.effects = [...(l.effects ?? []), fx];
+    });
+    set({ expanded: { ...get().expanded, [layerId]: true } });
+  },
+  updateEffect: (layerId, fxId, patch, coalesce) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const l = findLayer(p, sceneId, layerId);
+      if (l?.effects) l.effects = l.effects.map((e) => (e.id === fxId ? { ...e, ...patch } : e));
+    }, coalesce);
+  },
+  removeEffect: (layerId, fxId) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const l = findLayer(p, sceneId, layerId);
+      if (l?.effects) l.effects = l.effects.filter((e) => e.id !== fxId);
+    });
+    const k = get().selectedKey;
+    if (k?.prop.startsWith(`fx:${fxId}:`)) set({ selectedKey: null });
+  },
+  moveEffect: (layerId, fxId, dir) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const l = findLayer(p, sceneId, layerId);
+      if (!l?.effects) return;
+      const i = l.effects.findIndex((e) => e.id === fxId);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= l.effects.length) return;
+      [l.effects[i], l.effects[j]] = [l.effects[j], l.effects[i]];
+    });
+  },
+  addMask: (layerId, b) => {
+    const { sceneId } = get();
+    const id = uid('l');
+    get().mutate((p) => {
+      const sc = p.scenes.find((s) => s.id === sceneId);
+      if (!sc) return;
+      const i = sc.layers.findIndex((l) => l.id === layerId);
+      if (i < 0) return;
+      const target = sc.layers[i];
+      const mask: Layer = {
+        id,
+        kind: 'rect',
+        name: `Masque · ${target.name}`,
+        visible: true,
+        locked: false,
+        editable: false,
+        anchorX: 0,
+        anchorY: 0,
+        color: '#7fd0ff',
+        radius: 0,
+        props: defaultProps({ x: prop(Math.round(b.x)), y: prop(Math.round(b.y)), width: prop(Math.round(b.w)), height: prop(Math.round(b.h)) }),
+      };
+      target.maskId = id;
+      sc.layers.splice(i, 0, mask);
+    });
+    set({ selectedLayerId: id, tool: 'select', status: 'Masque créé : anime sa largeur ou sa position pour révéler le calque' });
+  },
+  applyPreset: (layerId, fn) => {
+    const { sceneId, time } = get();
+    get().mutate((p) => {
+      const sc = p.scenes.find((s) => s.id === sceneId);
+      const l = sc?.layers.find((x) => x.id === layerId);
+      if (sc && l) fn(l, sc, time);
+    });
+    set({ expanded: { ...get().expanded, [layerId]: true } });
   },
   updateScene: (patch, coalesce) => {
     const { sceneId } = get();

@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { EASES, evalProp, formatTime, sortedKeys } from '../model/anim';
-import type { AnimPropName, Keyframe, Layer, Scene } from '../model/types';
-import { PROP_LABELS } from '../model/types';
+import { EASES, allProps, evalProp, formatTime, getProp, sortedKeys } from '../model/anim';
+import type { Keyframe, Layer, PropPath, Scene } from '../model/types';
 import { currentScene, useStore } from '../store';
 import { Icon } from './icons';
 import { kindIcon } from './LayersPanel';
-import { KeyToggle, propsFor } from './PropertiesPanel';
+import { KeyToggle, animRows } from './PropertiesPanel';
 import { ScrubNumber } from './widgets';
 
 const LEFT_W = 300;
@@ -98,13 +97,14 @@ function Ruler({ scene, ppf, width }: { scene: Scene; ppf: number; width: number
   );
 }
 
-function PropTrack({ layer, name, ppf, width, duration }: { layer: Layer; name: AnimPropName; ppf: number; width: number; duration: number }) {
+function PropTrack({ layer, name, ppf, width, duration }: { layer: Layer; name: PropPath; ppf: number; width: number; duration: number }) {
   const selectedKey = useStore((s) => s.selectedKey);
   const selectKey = useStore((s) => s.selectKey);
   const moveKey = useStore((s) => s.moveKey);
   const setTime = useStore((s) => s.setTime);
   const drag = useRef<{ keyId: string; startX: number; t0: number } | null>(null);
-  const keys = sortedKeys(layer.props[name]);
+  const pr = getProp(layer, name);
+  const keys = pr ? sortedKeys(pr) : [];
   return (
     <div className="track prop-track" style={{ width }} onPointerDown={() => selectKey(null)}>
       {keys.length > 1 && (
@@ -143,7 +143,7 @@ function PropTrack({ layer, name, ppf, width, duration }: { layer: Layer; name: 
 
 function LayerTrack({ layer, ppf, width, duration }: { layer: Layer; ppf: number; width: number; duration: number }) {
   const all = new Set<number>();
-  for (const p of Object.values(layer.props)) for (const k of p.keys) all.add(k.t);
+  for (const p of allProps(layer)) for (const k of p.keys) all.add(k.t);
   return (
     <div className="track layer-track" style={{ width }}>
       <div className={`layer-bar kind-${layer.kind}`} style={{ left: PAD, width: duration * ppf }} />
@@ -154,10 +154,11 @@ function LayerTrack({ layer, ppf, width, duration }: { layer: Layer; ppf: number
   );
 }
 
-function KeyNav({ layer, name }: { layer: Layer; name: AnimPropName }) {
+function KeyNav({ layer, name }: { layer: Layer; name: PropPath }) {
   const time = useStore((s) => s.time);
   const setTime = useStore((s) => s.setTime);
-  const keys = sortedKeys(layer.props[name]);
+  const pr = getProp(layer, name);
+  const keys = pr ? sortedKeys(pr) : [];
   const prev = [...keys].reverse().find((k) => k.t < time);
   const next = keys.find((k) => k.t > time);
   return (
@@ -165,7 +166,7 @@ function KeyNav({ layer, name }: { layer: Layer; name: AnimPropName }) {
       <button style={{ visibility: keys.length ? 'visible' : 'hidden' }} disabled={!prev} onClick={() => prev && setTime(prev.t)} data-tip="Image clé précédente">
         ‹
       </button>
-      <KeyToggle layer={layer} name={name} />
+      <KeyToggle layer={layer} path={name} />
       <button style={{ visibility: keys.length ? 'visible' : 'hidden' }} disabled={!next} onClick={() => next && setTime(next.t)} data-tip="Image clé suivante">
         ›
       </button>
@@ -216,12 +217,12 @@ function EaseBar() {
   const deleteKey = useStore((s) => s.deleteKey);
   if (!selectedKey) return <span className="ease-bar muted small">Clique sur une image clé pour choisir sa courbe</span>;
   const layer = scene.layers.find((l) => l.id === selectedKey.layerId);
-  const key = layer?.props[selectedKey.prop].keys.find((k) => k.id === selectedKey.keyId);
+  const key = layer && getProp(layer, selectedKey.prop)?.keys.find((k) => k.id === selectedKey.keyId);
   if (!layer || !key) return null;
   return (
     <span className="ease-bar">
       <span className="muted small">
-        {layer.name} › {PROP_LABELS[selectedKey.prop]} · courbe
+        {layer.name} › {animRows(layer).find((r) => r.path === selectedKey.prop)?.label} · courbe
       </span>
       <div className="seg">
         {EASES.map((e) => (
@@ -306,17 +307,18 @@ export function Timeline() {
                 <LayerTrack layer={l} ppf={ppf} width={width} duration={scene.duration} />
               </div>
               {expanded[l.id] &&
-                propsFor(l)
-                  .concat('blur')
-                  .map((n) => (
-                    <div key={n} className="tl-row prop-row-tl">
+                animRows(l).map(({ path: n, label, ui }) => (
+                    <div key={n} className={`tl-row prop-row-tl ${n.startsWith('fx:') ? 'fx-row' : ''}`}>
                       <div className="tl-left">
                         <KeyNav layer={l} name={n} />
-                        <span className="grow">{PROP_LABELS[n]}</span>
+                        <span className="grow ellipsis">{label}</span>
                         <ScrubNumber
-                          value={evalProp(l.props[n], time)}
+                          value={evalProp(getProp(l, n)!, time)}
                           width={64}
-                          step={n === 'scale' || n === 'opacity' ? 0.5 : 1}
+                          step={ui.step ?? 1}
+                          min={ui.min}
+                          max={ui.max}
+                          decimals={ui.decimals}
                           onChange={(v) => setPropValue(l.id, n, v, `tl:${l.id}:${n}`)}
                         />
                       </div>

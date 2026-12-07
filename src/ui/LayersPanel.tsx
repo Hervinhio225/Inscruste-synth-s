@@ -3,10 +3,12 @@ import type { Layer } from '../model/types';
 import { currentScene, useStore } from '../store';
 import { Icon } from './icons';
 import { Panel } from './widgets';
+import { applyLibItem, readLibItem } from './LibraryPanel';
 
 export function kindIcon(l: Layer) {
   if (l.kind === 'text') return <Icon.text />;
   if (l.kind === 'image') return <Icon.image />;
+  if (l.kind === 'rect' && l.shape === 'ellipse') return <Icon.ellipse />;
   return <Icon.rect />;
 }
 
@@ -94,8 +96,10 @@ export function LayersPanel() {
               setDragId(null);
               setOverIdx(null);
             }}
-            onDrop={() => {
-              if (dragId) moveLayer(dragId, i);
+            onDrop={(e) => {
+              const lib = readLibItem(e);
+              if (lib) applyLibItem(lib, l.id);
+              else if (dragId) moveLayer(dragId, i);
               setDragId(null);
               setOverIdx(null);
             }}
@@ -121,6 +125,12 @@ export function LayersPanel() {
             ) : (
               <span className="grow ellipsis">{l.name}</span>
             )}
+            {l.maskId && (
+              <span className="badge mask-badge" data-tip="Masqué par un autre calque">
+                <Icon.mask />
+              </span>
+            )}
+            {scene.layers.some((o) => o.maskId === l.id) && <span className="mask-tag">masque</span>}
             {l.editable && (
               <span className="badge" data-tip={`Champ du direct : ${l.fieldName || l.name}`}>
                 <Icon.field />

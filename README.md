@@ -3,6 +3,11 @@
 Logiciel de bureau pour créer et lancer des synthés TV en direct. Deux grandes parties :
 
 - **Éditeur** : canevas 1920×1080 avec zones de sécurité, outils (Sélection V, Texte T, Forme R, Image I, Main H, Zoom Z), calques, propriétés, ligne de temps à images clés avec courbes (linéaire, douce, dépassement, élastique, rebond, maintien) et phases Entrée / Boucle / Sortie.
+- **Effets** (tous animables, empilables, par univers) : Lueur, Balayage de lumière, Ombre portée, Contour, Biseau, Luminosité/contraste, Teinte, Flou de mouvement, Glitch, Séparation RVB.
+- **Masques** : outil Masque (M) sur un calque, puis anime la largeur ou la position du masque pour révéler ; option inverser.
+- **Formes** : rectangle (R) et ellipse (E), remplissage uni ou dégradé, arrondi, trait.
+- **Texte** : alignement, interligne, largeur max (un nom trop long rétrécit tout seul).
+- **Bibliothèque** : effets et animations toutes faites à glisser sur un calque (Fondu, Glisser, Zoom rebond, Volet, Mise au point, Reflet, Glitch d'entrée, Lueur qui pulse…).
 - **Séquence** : conducteur, Prévisualisation et Antenne, plusieurs couches simultanées, formulaire du direct (champs modifiables), touches F2 Antenne, F3 Retirer, F4 Tout retirer.
 
 ## Lancer sur ton ordinateur (Windows ou Mac)

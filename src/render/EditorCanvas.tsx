@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { evalLayer } from '../model/anim';
 import { currentScene, useStore } from '../store';
 import { SceneRenderer } from './SceneRenderer';
+import { applyLibItem, readLibItem } from '../ui/LibraryPanel';
 
 const ACCENT_NUM = 0xff6a3d;
 
@@ -81,7 +82,7 @@ export function EditorCanvas() {
         shadow.clear().rect(-1 / scale, -1 / scale, scene.width + 2 / scale, scene.height + 2 / scale).stroke({ width: 1 / scale, color: 0x3a3c44 });
         clip.clear().rect(0, 0, scene.width, scene.height).fill(0xffffff);
 
-        renderer.render(scene, s.time);
+        renderer.render(scene, s.time, undefined, scale);
 
         overlay.clear();
         const lw = 1 / scale;
@@ -105,6 +106,13 @@ export function EditorCanvas() {
         }
 
         selection.clear();
+        // Contour des masques du calque sélectionné (ou du masque lui-même).
+        for (const l of scene.layers) {
+          if (!l.maskId) continue;
+          if (s.selectedLayerId !== l.id && s.selectedLayerId !== l.maskId) continue;
+          const mc = renderer.corners(l.maskId);
+          if (mc) selection.poly(mc.flatMap((q) => [q.x, q.y]), true).stroke({ width: 1.5 / scale, color: 0x7fd0ff, alpha: 0.9 });
+        }
         if (s.selectedLayerId) {
           const c = renderer.corners(s.selectedLayerId);
           const layer = scene.layers.find((l) => l.id === s.selectedLayerId);
@@ -139,12 +147,27 @@ export function EditorCanvas() {
           s.addLayer('rect', Math.round(p.x), Math.round(p.y));
           return;
         }
+        if (s.tool === 'ellipse') {
+          s.addLayer('rect', Math.round(p.x), Math.round(p.y), { shape: 'ellipse', name: 'Ellipse' } as never);
+          return;
+        }
         if (s.tool === 'image') {
           window.dispatchEvent(new CustomEvent('incruste:import-image', { detail: { x: p.x, y: p.y } }));
           return;
         }
         if (s.tool === 'mask') {
-          s.set({ status: 'Les masques arrivent dans une prochaine itération' });
+          // Outil Masque : clic sur un calque = masque rectangulaire à sa taille, prêt à animer.
+          const hit = renderer.hitTest(scene, p.x, p.y) ?? s.selectedLayerId;
+          const c = hit && renderer.corners(hit);
+          if (!hit || !c) {
+            s.set({ status: 'Clique sur un calque pour lui créer un masque' });
+            return;
+          }
+          const xs = c.map((q) => q.x);
+          const ys = c.map((q) => q.y);
+          const x0 = Math.min(...xs);
+          const y0 = Math.min(...ys);
+          s.addMask(hit, { x: x0, y: y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 });
           return;
         }
 
@@ -220,6 +243,23 @@ export function EditorCanvas() {
         pan = { x: 0, y: 0 };
       };
 
+      // Glisser-déposer depuis la Bibliothèque : l'effet ou l'animation va au calque sous la souris.
+      const onDragOver = (e: DragEvent) => {
+        if (e.dataTransfer?.types.includes('application/x-incruste')) e.preventDefault();
+      };
+      const onDrop = (e: DragEvent) => {
+        const item = readLibItem(e);
+        if (!item) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const s = useStore.getState();
+        const p = toScene(e.clientX, e.clientY);
+        const hit = renderer.hitTest(currentScene(s), p.x, p.y) ?? s.selectedLayerId;
+        if (hit) applyLibItem(item, hit);
+        else s.set({ status: 'Dépose l’élément sur un calque' });
+      };
+      el.addEventListener('dragover', onDragOver);
+      el.addEventListener('drop', onDrop);
       el.addEventListener('pointerdown', onDown);
       el.addEventListener('pointermove', onMove);
       el.addEventListener('pointerup', onUp);
@@ -227,6 +267,8 @@ export function EditorCanvas() {
       window.addEventListener('incruste:fit', onFit);
       app.stage.hitArea = new Rectangle(0, 0, 1e5, 1e5);
       cleanup = () => {
+        el.removeEventListener('dragover', onDragOver);
+        el.removeEventListener('drop', onDrop);
         el.removeEventListener('pointerdown', onDown);
         el.removeEventListener('pointermove', onMove);
         el.removeEventListener('pointerup', onUp);

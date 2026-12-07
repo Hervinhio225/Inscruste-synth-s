@@ -55,7 +55,7 @@ export function Monitor({ getLayers, width = 1920, height = 1080 }: { getLayers:
             renderers.set(l.key, r);
             content.addChild(r.root);
           }
-          r.render(l.scene, l.t, l.fields);
+          r.render(l.scene, l.t, l.fields, scale);
           content.setChildIndex(r.root, Math.min(i, content.children.length - 1));
         });
         for (const [k, r] of renderers)

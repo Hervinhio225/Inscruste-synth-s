@@ -24,6 +24,11 @@ export const Icon = {
       <rect x="4" y="6" width="16" height="12" rx="1.5" />
     </Svg>
   ),
+  ellipse: () => (
+    <Svg>
+      <ellipse cx="12" cy="12" rx="8.5" ry="6.5" />
+    </Svg>
+  ),
   image: () => (
     <Svg>
       <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />

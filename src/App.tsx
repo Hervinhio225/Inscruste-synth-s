@@ -8,6 +8,7 @@ import { usePlayout } from './sequence/playout';
 import { currentScene, useStore } from './store';
 import { Icon } from './ui/icons';
 import { LayersPanel, ScenesPanel } from './ui/LayersPanel';
+import { LibraryPanel } from './ui/LibraryPanel';
 import { PropertiesPanel } from './ui/PropertiesPanel';
 import { Timeline } from './ui/Timeline';
 import { TOOLS, Toolbar } from './ui/Toolbar';
@@ -243,6 +244,7 @@ function EditorView() {
       <div className="left-col">
         <ScenesPanel />
         <LayersPanel />
+        <LibraryPanel />
       </div>
       <Splitter dir="x" onDrag={(d) => setLeftW((w) => Math.max(180, Math.min(420, w + d)))} />
       <div className="center">
