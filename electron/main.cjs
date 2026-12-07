@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const { startOutputServer } = require('./output-server.cjs');
 const { savePackage, openPackage } = require('./package.cjs');
+const exporter = require('./export.cjs');
 
 const DEV_URL = process.env.INCRUSTE_DEV_URL;
 const OUTPUT_PORT = Number(process.env.INCRUSTE_OUTPUT_PORT || 5250);
@@ -74,6 +75,46 @@ ipcMain.handle('project:open', async () => {
 
 // Ouverture directe (glisser-déposer d'un .incruste sur la fenêtre).
 ipcMain.handle('project:open-path', (_e, file) => (file && /\.incruste$/i.test(file) ? openFile(file) : null));
+
+// ---- Exports ----
+const EXPORT_FILTERS = {
+  png: { name: 'Image PNG', extensions: ['png'] },
+  jpeg: { name: 'Image JPEG', extensions: ['jpg'] },
+  webm: { name: 'Vidéo WebM', extensions: ['webm'] },
+  mp4: { name: 'Vidéo MP4', extensions: ['mp4'] },
+  prores: { name: 'Vidéo ProRes 4444', extensions: ['mov'] },
+  gif: { name: 'Image animée GIF', extensions: ['gif'] },
+};
+let lastExportDir = null;
+
+ipcMain.handle('export:check', () => exporter.checkFfmpeg());
+
+/** Choix de la destination. Séquence PNG : un dossier portant le nom choisi est créé. */
+ipcMain.handle('export:choose', async (_e, format, name) => {
+  const base = path.join(lastExportDir || app.getPath('videos'), name);
+  if (format === 'pngseq') {
+    const r = await dialog.showSaveDialog({ title: 'Dossier de la séquence PNG', defaultPath: base, buttonLabel: 'Créer le dossier' });
+    if (r.canceled || !r.filePath) return null;
+    const dir = r.filePath.replace(/\.png$/i, '');
+    await require('fs/promises').mkdir(dir, { recursive: true });
+    lastExportDir = path.dirname(dir);
+    return { dir, prefix: path.basename(dir) };
+  }
+  const f = EXPORT_FILTERS[format];
+  const r = await dialog.showSaveDialog({ defaultPath: `${base}.${f.extensions[0]}`, filters: [f] });
+  if (r.canceled || !r.filePath) return null;
+  let file = r.filePath;
+  if (!file.toLowerCase().endsWith(`.${f.extensions[0]}`)) file += `.${f.extensions[0]}`;
+  lastExportDir = path.dirname(file);
+  return { file };
+});
+ipcMain.handle('export:start', (_e, opts) => exporter.startVideo(opts).catch((e) => ({ error: String(e.message || e) })));
+ipcMain.handle('export:frame', (_e, id, buf) => exporter.writeFrame(id, buf));
+ipcMain.handle('export:finish', (_e, id) => exporter.finishVideo(id));
+ipcMain.handle('export:cancel', (_e, id) => exporter.cancelVideo(id));
+ipcMain.handle('export:write', (_e, file, buf) => exporter.writeFile(file, buf));
+ipcMain.handle('export:reveal', (_e, p) => shell.showItemInFolder(p));
+app.on('before-quit', () => exporter.cancelAll());
 
 // ---- Sorties ----
 ipcMain.on('output:project', (_e, p) => output && output.setProject && output.setProject(p));

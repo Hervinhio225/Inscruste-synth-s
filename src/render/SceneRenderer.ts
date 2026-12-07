@@ -91,9 +91,56 @@ export class SceneRenderer {
   /** Montrer un cadre à la place d'une image ou d'une vidéo pas encore chargée (Éditeur seulement, jamais à l'antenne). */
   placeholders: boolean;
 
-  constructor(opts: { audio?: boolean; placeholders?: boolean } = {}) {
+  /** Export : chaque image vidéo est cherchée exactement (pas de lecture en temps réel). */
+  private frameAccurate: boolean;
+
+  constructor(opts: { audio?: boolean; placeholders?: boolean; frameAccurate?: boolean } = {}) {
     this.audio = opts.audio ?? false;
     this.placeholders = opts.placeholders ?? false;
+    this.frameAccurate = opts.frameAccurate ?? false;
+  }
+
+  /** Export : attend que chaque vidéo soit chargée et calée sur l'image demandée. */
+  async settle(timeoutMs = 4000) {
+    const waits: Promise<void>[] = [];
+    for (const node of this.nodes.values()) {
+      const el = node.media;
+      if (!(el instanceof HTMLVideoElement) || !node.mediaUrl) continue;
+      if (el.readyState >= 2 && !el.seeking) continue;
+      waits.push(
+        new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer);
+            el.removeEventListener('seeked', check);
+            el.removeEventListener('loadeddata', check);
+            el.removeEventListener('canplay', check);
+            el.removeEventListener('error', done);
+            resolve();
+          };
+          const check = () => el.readyState >= 2 && !el.seeking && done();
+          const timer = setTimeout(done, timeoutMs);
+          el.addEventListener('seeked', check);
+          el.addEventListener('loadeddata', check);
+          el.addEventListener('canplay', check);
+          el.addEventListener('error', done);
+        }),
+      );
+    }
+    await Promise.all(waits);
+  }
+
+  /** Export : une vidéo est-elle encore en chargement ou en recherche d'image ? */
+  needsSettle() {
+    for (const node of this.nodes.values()) {
+      const el = node.media;
+      if (el instanceof HTMLVideoElement && node.mediaUrl && !el.error && (el.readyState < 2 || el.seeking)) return true;
+    }
+    return false;
+  }
+
+  /** Export : envoie l'image courante de chaque vidéo au GPU. */
+  refreshVideos() {
+    for (const node of this.nodes.values()) (node.videoTex?.source as VideoSource | undefined)?.update();
   }
 
   /**
@@ -236,7 +283,7 @@ export class SceneRenderer {
     const target = layer.loop && dur > 0 ? local % dur : Math.min(local, Math.max(0, dur - 0.001));
     // L'horloge avance en temps réel ? alors on lit ; sinon (on fait défiler à la main) on se cale image par image.
     const d = prev == null ? 0 : clock - prev;
-    const playing = d > 0 && d < 0.2;
+    const playing = !this.frameAccurate && d > 0 && d < 0.2;
     if (playing) {
       if (el.paused) el.play().catch(() => undefined);
       if (Math.abs(el.currentTime - target) > 0.25) el.currentTime = target;

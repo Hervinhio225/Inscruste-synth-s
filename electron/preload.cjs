@@ -7,6 +7,16 @@ contextBridge.exposeInMainWorld('incruste', {
   platform: process.platform,
   // Chemin sur le disque d'un fichier glissé ou choisi (vidéos et sons restent à leur place).
   pathForFile: (file) => webUtils.getPathForFile(file),
+  exporter: {
+    check: () => ipcRenderer.invoke('export:check'),
+    choose: (format, name) => ipcRenderer.invoke('export:choose', format, name),
+    start: (opts) => ipcRenderer.invoke('export:start', opts),
+    frame: (id, buf) => ipcRenderer.invoke('export:frame', id, buf),
+    finish: (id) => ipcRenderer.invoke('export:finish', id),
+    cancel: (id) => ipcRenderer.invoke('export:cancel', id),
+    write: (file, buf) => ipcRenderer.invoke('export:write', file, buf),
+    reveal: (p) => ipcRenderer.invoke('export:reveal', p),
+  },
   output: {
     sendProject: (p) => ipcRenderer.send('output:project', p),
     sendLive: (l) => ipcRenderer.send('output:live', l),

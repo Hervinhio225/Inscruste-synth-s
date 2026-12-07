@@ -51,6 +51,23 @@ USB ou un autre ordinateur, Windows ou Mac : il s'ouvre tel quel, même si les f
 
 Contenu du paquet : `manifest.json`, `project.json` (chemins relatifs `@pkg/…`), `media/…`, `fonts/…`.
 
+## Exports
+
+Fichier › Exporter… (Ctrl+E) exporte le synthé affiché dans l'éditeur, à sa résolution (ou à 50 % / 25 %) :
+
+| Format | Transparence | Usage |
+| --- | --- | --- |
+| PNG | oui | image à la tête de lecture |
+| JPEG | non (fond au choix) | image légère |
+| Séquence PNG | oui | une image par image du synthé, dans un dossier |
+| WebM (VP9) | oui | OBS, vMix, web |
+| ProRes 4444 (.mov) | oui | montage, serveurs de diffusion |
+| MP4 (H.264) | non (fond au choix) | lecture partout |
+| GIF | oui | réseaux, messageries |
+
+Plage : synthé complet, Entrée seule ou Sortie seule. Les calques son sont mixés dans WebM, ProRes et MP4.
+Les vidéos sont encodées par FFmpeg, fourni avec l'application (`ffmpeg-static`) ; à défaut, celui installé sur l'ordinateur.
+
 ## Raccourcis
 
 | Touche | Action |
@@ -61,6 +78,7 @@ Contenu du paquet : `manifest.json`, `project.json` (chemins relatifs `@pkg/…`
 | Ctrl+Z, Ctrl+Maj+Z | Annuler, rétablir |
 | Ctrl+D, Suppr | Dupliquer, supprimer |
 | Ctrl+S, Ctrl+O | Enregistrer, ouvrir |
+| Ctrl+E | Exporter |
 | Ctrl+molette | Zoom du canevas |
 
 ## Organisation du code
