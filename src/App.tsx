@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { defaultProps, ensureProps, prop } from './model/anim';
 import { AUDIO_EXT, CONVERT_EXT, VIDEO_EXT, mediaUrl, setMediaBase } from './render/media';
 import { ExportDialog } from './export/ExportDialog';
+import { logicEngine, useLogic } from './logic/engine';
+import { LogicView } from './logic/LogicView';
+import { getTextVars } from './render/textVars';
 import { missingFonts, primaryFamily, syncFonts } from './render/fonts';
 import { demoProject } from './model/demo';
 import type { Project } from './model/types';
@@ -35,6 +38,14 @@ declare global {
       saveProject: (json: string, path: string | null) => Promise<SaveResult>;
       openProject: () => Promise<OpenResult>;
       openProjectPath?: (path: string) => Promise<OpenResult>;
+      logic?: {
+        socialTest: (opts: { pageId: string; token: string }) => Promise<{ ok: boolean; page?: string; lives?: { id: string; title: string }[]; error?: string }>;
+        socialStart: (id: string, opts: { liveId: string; pageId: string; token: string; kind: string }) => void;
+        socialStop: (id: string) => void;
+        onSocialEvent: (cb: (id: string, ev: { type: string; data?: unknown; text?: string }) => void) => void;
+        readFile: (path: string, since?: number) => Promise<{ text?: string; mtime?: number; unchanged?: boolean; error?: string }>;
+        chooseFile: () => Promise<string | null>;
+      };
       media?: {
         convert: (path: string) => Promise<{ path?: string; cached?: boolean; error?: string }>;
         onConvertProgress: (cb: (path: string, progress: number) => void) => void;
@@ -54,6 +65,7 @@ declare global {
       output: {
         sendProject: (p: Project) => void;
         sendLive: (l: unknown) => void;
+        sendVars?: (v: Record<string, string>) => void;
         allowMedia?: (path: string) => void;
         info: () => Promise<OutputInfo>;
         openScreen: (opts: { displayId: number; bg: string } | null) => Promise<boolean>;
@@ -362,6 +374,10 @@ function TopBar({ fileInput }: { fileInput: React.RefObject<HTMLInputElement | n
           Séquence
           {live > 0 && <span className="live-pill">DIRECT</span>}
         </button>
+        <button className={mode === 'logic' ? 'on' : ''} onClick={() => setMode('logic')}>
+          Logique
+          <LogicLamp />
+        </button>
       </div>
       <div className="topbar-right">
         <span className="project-name">
@@ -436,6 +452,13 @@ function EditorView() {
       </div>
     </div>
   );
+}
+
+function LogicLamp() {
+  const running = useLogic((s) => s.running);
+  const pending = useLogic((s) => s.moderation.length);
+  if (!running) return null;
+  return <span className="logic-pill">{pending > 0 ? pending : 'ON'}</span>;
 }
 
 function NoticeDialog() {
@@ -567,6 +590,11 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
+  // Moteur de la logique visuelle (variables disponibles dans les textes dès l'ouverture).
+  useEffect(() => {
+    logicEngine();
+  }, []);
+
   // Progression des conversions de vidéos à l'import.
   useEffect(() => {
     window.incruste?.media?.onConvertProgress((_p, v) => {
@@ -588,6 +616,7 @@ export function App() {
     if (!out) return;
     out.info().then((i) => {
       if (i.port) setMediaBase(`http://localhost:${i.port}`);
+      out.sendVars?.(getTextVars());
       syncFonts(useStore.getState().project.fonts);
     });
     out.sendProject(useStore.getState().project);
@@ -642,7 +671,7 @@ export function App() {
       }
       if (e.key === 'Tab') {
         e.preventDefault();
-        s.setMode(s.mode === 'editor' ? 'sequence' : 'editor');
+        s.setMode(s.mode === 'editor' ? 'sequence' : s.mode === 'sequence' ? 'logic' : 'editor');
         return;
       }
       if (s.mode !== 'editor') return;
@@ -738,7 +767,7 @@ export function App() {
   return (
     <div className="app">
       <TopBar fileInput={fileInput} />
-      <div className="main">{mode === 'editor' ? <EditorView /> : <SequenceView />}</div>
+      <div className="main">{mode === 'editor' ? <EditorView /> : mode === 'sequence' ? <SequenceView /> : <LogicView />}</div>
       <StatusBar />
       <NoticeDialog />
       <ExportDialog />

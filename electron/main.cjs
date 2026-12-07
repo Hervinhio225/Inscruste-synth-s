@@ -4,6 +4,7 @@ const fs = require('fs/promises');
 const { startOutputServer } = require('./output-server.cjs');
 const { savePackage, openPackage } = require('./package.cjs');
 const exporter = require('./export.cjs');
+const social = require('./social.cjs');
 
 const DEV_URL = process.env.INCRUSTE_DEV_URL;
 const OUTPUT_PORT = Number(process.env.INCRUSTE_OUTPUT_PORT || 5250);
@@ -124,9 +125,32 @@ ipcMain.handle('media:convert', (e, src) =>
 ipcMain.handle('export:reveal', (_e, p) => shell.showItemInFolder(p));
 app.on('before-quit', () => exporter.cancelAll());
 
+// ---- Logique visuelle ----
+ipcMain.handle('social:test', (_e, opts) => social.test(opts).then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: String(e.message || e) })));
+ipcMain.on('social:start', (e, id, opts) => social.start(id, opts, (ev) => !e.sender.isDestroyed() && e.sender.send('social:event', id, ev)));
+ipcMain.on('social:stop', (_e, id) => social.stop(id));
+app.on('before-quit', () => social.stopAll());
+
+/** Fichier surveillé : renvoie le contenu seulement s'il a changé depuis `since`. */
+ipcMain.handle('logic:read-file', async (_e, file, since) => {
+  try {
+    const st = await require('fs/promises').stat(file);
+    if (since && st.mtimeMs === since) return { unchanged: true, mtime: st.mtimeMs };
+    const text = await require('fs/promises').readFile(file, 'utf8');
+    return { text, mtime: st.mtimeMs };
+  } catch (e) {
+    return { error: String(e.message || e) };
+  }
+});
+ipcMain.handle('logic:choose-file', async () => {
+  const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Données', extensions: ['csv', 'json', 'txt', 'tsv'] }, { name: 'Tous les fichiers', extensions: ['*'] }] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
 // ---- Sorties ----
 ipcMain.on('output:project', (_e, p) => output && output.setProject && output.setProject(p));
 ipcMain.on('output:live', (_e, l) => output && output.setLive && output.setLive(l));
+ipcMain.on('output:vars', (_e, v) => output && output.setVars && output.setVars(v));
 ipcMain.on('output:allow-media', (_e, p) => output && output.allowMedia && output.allowMedia(p));
 
 function displaysInfo() {

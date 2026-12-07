@@ -68,6 +68,7 @@ function serveMedia(req, res, file) {
 function startOutputServer({ port = 5250, distDir, devUrl, onClients }) {
   let project = null;
   let live = [];
+  let vars = {};
   const allowed = new Set();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -107,6 +108,7 @@ function startOutputServer({ port = 5250, distDir, devUrl, onClients }) {
   wss.on('connection', (ws) => {
     if (project) ws.send(JSON.stringify({ type: 'project', project }));
     ws.send(JSON.stringify({ type: 'live', live }));
+    ws.send(JSON.stringify({ type: 'vars', vars }));
     count();
     ws.on('close', count);
   });
@@ -124,6 +126,10 @@ function startOutputServer({ port = 5250, distDir, devUrl, onClients }) {
         setProject(p) {
           project = p;
           broadcast({ type: 'project', project });
+        },
+        setVars(v) {
+          vars = v || {};
+          broadcast({ type: 'vars', vars });
         },
         setLive(l) {
           live = l;

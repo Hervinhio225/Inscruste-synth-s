@@ -6,6 +6,8 @@ import { useStore } from '../store';
 import { Icon } from '../ui/icons';
 import { Panel, Row, ScrubNumber, TextInput } from '../ui/widgets';
 import { OutputsBar } from './Outputs';
+import { ModerationList } from '../logic/LogicView';
+import { FRAME_OPTIONS, SocialFrame, type FrameKind } from '../logic/SocialFrame';
 import { usePlayout } from './playout';
 
 const PHASE_LABEL = { in: 'Entrée', loop: 'Boucle', out: 'Sortie' } as const;
@@ -20,6 +22,11 @@ export function SequenceView() {
   const [dragId, setDragId] = useState<string | null>(null);
   // Écoute antenne : le son des vidéos et des calques son sort aussi par l'ordinateur.
   const [listen, setListen] = useState(true);
+  // Aperçu en situation (cadre façon direct sur les réseaux).
+  const [frame, setFrame] = useState<FrameKind>(() => (localStorage.getItem('incruste.frame') as FrameKind) || 'none');
+  useEffect(() => localStorage.setItem('incruste.frame', frame), [frame]);
+  const hasModeration = (project.logic ?? []).some((g) => g.enabled && g.nodes.some((n) => n.type === 'moderation' && !n.params.auto));
+  const vertical = frame === 'instagram' && project.scenes.some((s) => s.height > s.width);
 
   const rundown = project.rundown;
   const cued = rundown.find((r) => r.id === cuedId) ?? null;
@@ -161,6 +168,13 @@ export function SequenceView() {
             <div className="monitor-label">
               <span className={`lamp ${live.length ? 'red' : ''}`} /> Antenne
               <span className="muted small"> · {live.length} couche{live.length > 1 ? 's' : ''}</span>
+              <select className="select small frame-select" value={frame} onChange={(e) => setFrame(e.target.value as FrameKind)} data-tip="Aperçu en situation : le direct vu dans une appli">
+                {FRAME_OPTIONS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
               <button
                 className={`icon-btn listen ${listen ? 'on' : ''}`}
                 data-tip={listen ? 'Écoute antenne activée : couper' : 'Écoute antenne coupée : activer'}
@@ -169,7 +183,11 @@ export function SequenceView() {
                 <Icon.audio />
               </button>
             </div>
+            <SocialFrame kind={frame}>
             <Monitor
+              key={vertical ? 'v' : 'h'}
+              width={vertical ? 1080 : 1920}
+              height={vertical ? 1920 : 1080}
               audio={listen}
               getLayers={() => {
                 const st = useStore.getState().project;
@@ -182,6 +200,7 @@ export function SequenceView() {
                   .filter((x): x is NonNullable<typeof x> => !!x);
               }}
             />
+            </SocialFrame>
           </div>
         </div>
 
@@ -230,6 +249,11 @@ export function SequenceView() {
               </div>
             )}
           </Panel>
+          {hasModeration && (
+            <Panel title="Modération" className="moderation-panel">
+              <ModerationList compact />
+            </Panel>
+          )}
           <Panel title="À l'antenne" className="onair-panel">
             {live.length === 0 && <div className="empty">Rien à l'antenne.</div>}
             {[...live]

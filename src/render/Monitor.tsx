@@ -91,5 +91,5 @@ export function Monitor({
     };
   }, [width, height]);
 
-  return <div className="monitor-host" ref={host} />;
+  return <div className={`monitor-host ${height > width ? 'vertical' : ''}`} ref={host} />;
 }
