@@ -53,9 +53,13 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           path: fichiers
@@ -63,7 +67,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: fichiers/*
-          name: Incruste ${{ github.ref_name }}
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Incruste ${{ steps.v.outputs.tag }}
           body: |
             Première version complète d'Incruste : Éditeur, Séquence, sorties OBS/vMix, paquets .incruste, exports et logique visuelle.
 
