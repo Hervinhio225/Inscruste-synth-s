@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('incruste', {
   saveProject: (json, currentPath) => ipcRenderer.invoke('project:save', json, currentPath),
   openProject: () => ipcRenderer.invoke('project:open'),
+  openProjectPath: (p) => ipcRenderer.invoke('project:open-path', p),
   platform: process.platform,
   // Chemin sur le disque d'un fichier glissé ou choisi (vidéos et sons restent à leur place).
   pathForFile: (file) => webUtils.getPathForFile(file),

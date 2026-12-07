@@ -9,6 +9,7 @@ import { Application, Container, Graphics } from 'pixi.js';
 import type { Project } from '../model/types';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { setMediaBase } from '../render/media';
+import { syncFonts } from '../render/fonts';
 import type { LiveInstance } from '../sequence/playout';
 
 const params = new URLSearchParams(location.search);
@@ -29,7 +30,10 @@ function connect() {
   ws.onopen = () => stateEl.classList.remove('show');
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.type === 'project') project = msg.project;
+    if (msg.type === 'project') {
+      project = msg.project;
+      syncFonts(project?.fonts);
+    }
     else if (msg.type === 'live') live = msg.live;
   };
   ws.onclose = () => {

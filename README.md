@@ -36,6 +36,21 @@ L'application ouvre un petit serveur local sur le port 5250 (visible dans la Sé
 - Le son des vidéos et des calques son sort aussi dans OBS / vMix ; dans la Séquence, l'icône haut-parleur de l'écran Antenne active ou coupe l'écoute sur l'ordinateur.
 - Options de l'adresse : `?bg=black`, `?bg=green`, `?w=1280&h=720`.
 
+## Projets portables (paquet .incruste)
+
+Un fichier `.incruste` est un paquet (archive zip) qui contient le projet **et tous ses fichiers** :
+vidéos, sons et polices importées (les images sont déjà incluses dans le projet). Copie-le sur une clé
+USB ou un autre ordinateur, Windows ou Mac : il s'ouvre tel quel, même si les fichiers d'origine n'y sont pas.
+
+- **Enregistrer** (Ctrl+S) / **Enregistrer sous…** (Ctrl+Maj+S) : crée ou met à jour le paquet.
+- **Ouvrir** (Ctrl+O) ou glisser un `.incruste` sur la fenêtre. Les anciens projets (JSON) s'ouvrent toujours.
+- **Polices** : dans le panneau Texte, le bouton **+** à côté de la police importe un fichier TTF, OTF, WOFF
+  ou WOFF2. La police est alors embarquée dans le paquet et utilisée aussi par la sortie OBS / vMix.
+- À l'ouverture, une fenêtre signale les fichiers introuvables et les polices absentes de l'ordinateur ;
+  le panneau Texte le rappelle aussi sur le calque concerné.
+
+Contenu du paquet : `manifest.json`, `project.json` (chemins relatifs `@pkg/…`), `media/…`, `fonts/…`.
+
 ## Raccourcis
 
 | Touche | Action |

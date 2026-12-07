@@ -1,3 +1,4 @@
+import { fontsVersion } from './fonts';
 import {
   BevelFilter,
   ColorOverlayFilter,
@@ -84,6 +85,7 @@ function hash(n: number): number {
 export class SceneRenderer {
   readonly root = new Container();
   private nodes = new Map<string, Node>();
+  private mediaRetries = new Map<string, number>();
   /** Le son des vidéos et des calques son est-il audible dans ce rendu ? */
   audio: boolean;
   /** Montrer un cadre à la place d'une image ou d'une vidéo pas encore chargée (Éditeur seulement, jamais à l'antenne). */
@@ -200,7 +202,10 @@ export class SceneRenderer {
       el.preload = 'auto';
       // Si le fichier n'est pas encore autorisé par le serveur (projet pas encore transmis), on réessaie.
       el.addEventListener('error', () => {
-        if (node.mediaUrl === url) setTimeout(() => node.mediaUrl === url && (node.mediaUrl = undefined), 800);
+        // Fichier réellement absent : on arrête après quelques essais.
+        const n = (this.mediaRetries.get(url) ?? 0) + 1;
+        this.mediaRetries.set(url, n);
+        if (node.mediaUrl === url && n <= 5) setTimeout(() => node.mediaUrl === url && (node.mediaUrl = undefined), 800);
       });
       el.src = url;
       if (el instanceof HTMLVideoElement) el.playsInline = true;
@@ -292,7 +297,7 @@ export class SceneRenderer {
     } else if (layer.kind === 'text' && node.text) {
       const raw = override ?? layer.text;
       const str = layer.uppercase ? raw.toUpperCase() : raw;
-      const sig = [str, layer.fontFamily, layer.fontSize, layer.fontWeight, layer.color, layer.letterSpacing, layer.align, layer.lineHeight].join('|');
+      const sig = [str, layer.fontFamily, layer.fontSize, layer.fontWeight, layer.color, layer.letterSpacing, layer.align, layer.lineHeight, fontsVersion()].join('|');
       if (sig !== node.textSig) {
         node.text.text = str;
         node.text.style = {

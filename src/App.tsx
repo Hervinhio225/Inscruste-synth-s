@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { defaultProps, ensureProps, prop } from './model/anim';
 import { AUDIO_EXT, VIDEO_EXT, setMediaBase } from './render/media';
+import { missingFonts, primaryFamily, syncFonts } from './render/fonts';
 import { demoProject } from './model/demo';
 import type { Project } from './model/types';
 import { EditorCanvas } from './render/EditorCanvas';
@@ -24,11 +25,15 @@ export interface OutputInfo {
   screenOpen: boolean;
 }
 
+type SaveResult = { path: string | null; missing?: string[]; files?: number; error?: string } | null;
+type OpenResult = { path: string; json: string | null; missing?: string[]; packaged?: boolean; error?: string } | null;
+
 declare global {
   interface Window {
     incruste?: {
-      saveProject: (json: string, path: string | null) => Promise<string | null>;
-      openProject: () => Promise<{ path: string; json: string } | null>;
+      saveProject: (json: string, path: string | null) => Promise<SaveResult>;
+      openProject: () => Promise<OpenResult>;
+      openProjectPath?: (path: string) => Promise<OpenResult>;
       platform: string;
       pathForFile?: (f: File) => string;
       output: {
@@ -44,12 +49,40 @@ declare global {
   }
 }
 
-async function saveProject() {
+/** Copie du projet à enregistrer : seules les polices encore utilisées par un texte partent dans le paquet. */
+function projectForSave(p: Project): Project {
+  const used = new Set<string>();
+  for (const sc of p.scenes) for (const l of sc.layers) if (l.kind === 'text') used.add(primaryFamily(l.fontFamily));
+  return { ...p, fonts: (p.fonts ?? []).filter((f) => used.has(f.family)) };
+}
+
+async function saveProject(saveAs = false) {
   const s = useStore.getState();
-  const json = JSON.stringify(s.project, null, 1);
+  const json = JSON.stringify(projectForSave(s.project), null, 1);
   if (window.incruste) {
-    const path = await window.incruste.saveProject(json, s.filePath);
-    if (path) s.set({ filePath: path, dirty: false, status: `Enregistré : ${path}` });
+    s.set({ status: 'Enregistrement du paquet…' });
+    const r = await window.incruste.saveProject(json, saveAs ? null : s.filePath);
+    if (!r) return s.set({ status: 'Enregistrement annulé' });
+    if (!r.path) return s.set({ status: `Échec de l'enregistrement : ${r.error ?? 'erreur inconnue'}` });
+    const n = r.files ?? 0;
+    s.set({
+      filePath: r.path,
+      dirty: false,
+      status: `Paquet enregistré : ${r.path} · ${n} fichier${n > 1 ? 's' : ''} embarqué${n > 1 ? 's' : ''}`,
+    });
+    if (r.missing?.length)
+      s.set({
+        notice: {
+          title: 'Paquet enregistré, mais des fichiers manquent',
+          sections: [
+            {
+              heading: 'Fichiers introuvables, non inclus dans le paquet',
+              items: r.missing,
+              hint: 'Ils ont été déplacés ou supprimés depuis leur import. Remplace-les dans les calques concernés, puis enregistre à nouveau.',
+            },
+          ],
+        },
+      });
   } else {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -69,14 +102,48 @@ function parseProject(json: string): Project | null {
   }
 }
 
+/** Autorise la sortie (OBS, vMix, second écran) à lire les fichiers du projet. */
+function allowProjectMedia(p: Project) {
+  const allow = window.incruste?.output.allowMedia;
+  if (!allow) return;
+  for (const sc of p.scenes) for (const l of sc.layers) if ('mediaPath' in l && l.mediaPath) allow(l.mediaPath);
+  for (const f of p.fonts ?? []) if (f.mediaPath) allow(f.mediaPath);
+}
+
+/** Prévient si le projet ouvert utilise des fichiers ou des polices absents de cet ordinateur. */
+function warnMissing(p: Project, files: string[]) {
+  const sections: { heading: string; items: string[]; hint?: string }[] = [];
+  if (files.length)
+    sections.push({
+      heading: 'Fichiers introuvables',
+      items: files,
+      hint: 'Le projet a été enregistré sans eux, ou dans un ancien format. Remplace-les dans les calques concernés.',
+    });
+  const fonts = missingFonts(p);
+  if (fonts.length)
+    sections.push({
+      heading: 'Polices absentes de cet ordinateur',
+      items: fonts.map((f) => `${f.family} · ${f.layers.join(', ')}`),
+      hint: 'Ces textes s\'affichent avec une police de remplacement. Installe la police ou importe-la dans le projet (panneau Texte › Importer une police) pour qu\'elle voyage avec le paquet.',
+    });
+  if (sections.length) useStore.getState().set({ notice: { title: 'Éléments manquants dans ce projet', sections } });
+}
+
+function loadOpened(r: OpenResult) {
+  if (!r) return;
+  const st = useStore.getState();
+  const p = r.json ? parseProject(r.json) : null;
+  if (!p) return st.set({ status: `Impossible d'ouvrir ce fichier${r.error ? ` : ${r.error}` : ''}` });
+  allowProjectMedia(p);
+  st.loadProject(p, r.path);
+  st.set({ status: `${r.packaged ? 'Paquet ouvert' : 'Projet ouvert (ancien format)'} : ${r.path}` });
+  // Les polices embarquées doivent d'abord charger : on vérifie juste après.
+  setTimeout(() => warnMissing(p, r.missing ?? []), 600);
+}
+
 async function openProject(fileInput: HTMLInputElement | null) {
-  if (window.incruste) {
-    const r = await window.incruste.openProject();
-    if (!r) return;
-    const p = parseProject(r.json);
-    if (p) useStore.getState().loadProject(p, r.path);
-    else useStore.getState().set({ status: 'Fichier de projet illisible' });
-  } else fileInput?.click();
+  if (window.incruste) loadOpened(await window.incruste.openProject());
+  else fileInput?.click();
 }
 
 function readImage(file: File): Promise<{ src: string; w: number; h: number }> {
@@ -224,7 +291,8 @@ function TopBar({ fileInput }: { fileInput: React.RefObject<HTMLInputElement | n
         items={[
           { label: 'Nouveau projet (démo)', run: () => st().loadProject(demoProject(), null) },
           { label: 'Ouvrir…', key: 'Ctrl+O', run: () => openProject(fileInput.current) },
-          { label: 'Enregistrer', key: 'Ctrl+S', run: saveProject },
+          { label: 'Enregistrer', key: 'Ctrl+S', run: () => saveProject() },
+          { label: 'Enregistrer sous…', key: 'Ctrl+Maj+S', run: () => saveProject(true) },
           null,
           { label: 'Importer une image, une vidéo ou un son…', run: () => window.dispatchEvent(new CustomEvent('incruste:import-image', { detail: {} })) },
           { label: 'Exporter (PNG, ProRes, MP4) · bientôt', run: () => {}, disabled: true },
@@ -332,6 +400,44 @@ function EditorView() {
   );
 }
 
+function NoticeDialog() {
+  const notice = useStore((s) => s.notice);
+  useEffect(() => {
+    if (!notice) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && useStore.getState().set({ notice: null });
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [notice]);
+  if (!notice) return null;
+  const close = () => useStore.getState().set({ notice: null });
+  return (
+    <div className="modal-back" onMouseDown={close}>
+      <div className="modal" role="dialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="modal-title">
+          <span className="modal-warn">!</span>
+          {notice.title}
+        </div>
+        {notice.sections.map((sec) => (
+          <div key={sec.heading} className="modal-section">
+            <div className="modal-heading">{sec.heading}</div>
+            <ul>
+              {sec.items.map((it) => (
+                <li key={it}>{it}</li>
+              ))}
+            </ul>
+            {sec.hint && <p className="modal-hint">{sec.hint}</p>}
+          </div>
+        ))}
+        <div className="modal-actions">
+          <button className="btn primary" onClick={close} autoFocus>
+            Compris
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StatusBar() {
   const status = useStore((s) => s.status);
   const tool = useStore((s) => s.tool);
@@ -423,11 +529,22 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
+  // Polices du projet : chargées dès qu'elles apparaissent (import, ouverture d'un paquet).
+  useEffect(() => {
+    syncFonts(useStore.getState().project.fonts);
+    return useStore.subscribe((s, prev) => {
+      if (s.project.fonts !== prev.project.fonts) syncFonts(s.project.fonts);
+    });
+  }, []);
+
   // Le projet est envoyé aux sorties à chaque modification (au plus 5 fois par seconde).
   useEffect(() => {
     const out = window.incruste?.output;
     if (!out) return;
-    out.info().then((i) => i.port && setMediaBase(`http://localhost:${i.port}`));
+    out.info().then((i) => {
+      if (i.port) setMediaBase(`http://localhost:${i.port}`);
+      syncFonts(useStore.getState().project.fonts);
+    });
     out.sendProject(useStore.getState().project);
     let timer = 0;
     const unsub = useStore.subscribe((s, prev) => {
@@ -463,7 +580,7 @@ export function App() {
       }
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        saveProject();
+        saveProject(e.shiftKey);
         return;
       }
       if (mod && e.key.toLowerCase() === 'o') {
@@ -541,6 +658,13 @@ export function App() {
       if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
     };
     const onDrop = async (e: DragEvent) => {
+      const pkg = [...(e.dataTransfer?.files ?? [])].find((f) => /\.incruste$/i.test(f.name));
+      const pkgPath = pkg && window.incruste?.pathForFile?.(pkg);
+      if (pkgPath && window.incruste?.openProjectPath) {
+        e.preventDefault();
+        loadOpened(await window.incruste.openProjectPath(pkgPath));
+        return;
+      }
       const files = [...(e.dataTransfer?.files ?? [])].filter((f) => mediaKind(f));
       if (!files.length) return;
       e.preventDefault();
@@ -564,6 +688,7 @@ export function App() {
       <TopBar fileInput={fileInput} />
       <div className="main">{mode === 'editor' ? <EditorView /> : <SequenceView />}</div>
       <StatusBar />
+      <NoticeDialog />
       <input
         ref={fileInput}
         type="file"
@@ -573,8 +698,10 @@ export function App() {
           const f = e.target.files?.[0];
           if (!f) return;
           const p = parseProject(await f.text());
-          if (p) useStore.getState().loadProject(p, null);
           e.target.value = '';
+          if (!p) return useStore.getState().set({ status: 'Fichier de projet illisible (la version navigateur lit seulement les anciens projets)' });
+          useStore.getState().loadProject(p, null);
+          setTimeout(() => warnMissing(p, []), 600);
         }}
       />
       <input
