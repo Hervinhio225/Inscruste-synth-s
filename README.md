@@ -11,6 +11,29 @@ Logiciel de bureau pour créer et lancer des synthés TV en direct. Deux grandes
 - **Bibliothèque** : effets et animations toutes faites à glisser sur un calque (Fondu, Glisser, Zoom rebond, Volet, Mise au point, Reflet, Glitch d'entrée, Lueur qui pulse…).
 - **Séquence** : conducteur, Prévisualisation et Antenne, plusieurs couches simultanées, formulaire du direct (champs modifiables), touches F2 Antenne, F3 Retirer, F4 Tout retirer.
 
+## Installer (sans rien compiler)
+
+Télécharge l'installateur dans les [Releases](https://github.com/Hervinhio225/Inscruste-synth-s/releases) :
+
+- **Windows** : `Incruste-<version>-win-x64.exe`
+- **Mac Apple Silicon (M1, M2, M3, M4…)** : `Incruste-<version>-mac-arm64.dmg`
+- **Mac Intel** : `Incruste-<version>-mac-x64.dmg`
+
+FFmpeg est inclus (exports et conversions fonctionnent sans rien installer d'autre).
+
+L'application n'est pas signée par un certificat payant, donc le système affiche un avertissement la première fois :
+
+- **Windows** : « Windows a protégé votre ordinateur » (SmartScreen) → clique **Informations complémentaires** puis **Exécuter quand même**.
+  Le navigateur peut aussi signaler le téléchargement comme peu courant : choisis **Conserver**.
+- **Mac** : ouvre le .dmg et glisse Incruste dans **Applications**. Au premier lancement, macOS refuse de l'ouvrir :
+  va dans **Réglages Système › Confidentialité et sécurité**, tout en bas, clique **Ouvrir quand même**, puis confirme.
+  Si macOS dit que l'application « est endommagée », tape dans le Terminal :
+  `xattr -cr /Applications/Incruste.app` puis relance-la.
+
+Pour publier une nouvelle version : change `version` dans `package.json`, puis pousse une étiquette `vX.Y.Z`
+(`git tag v1.0.1 && git push origin v1.0.1`). GitHub construit les trois installateurs et crée la Release tout seul
+(action « Installateurs »).
+
 ## Lancer sur ton ordinateur (Windows ou Mac)
 
 1. Installe [Node.js](https://nodejs.org) version 20 ou plus récente (version « LTS »).
