@@ -188,15 +188,125 @@ function bug(): Scene {
   };
 }
 
+/** Synthé « Commentaire en direct » piloté par la logique visuelle. */
+function commentCard(): Scene {
+  const X = 1160;
+  const slide = (x: number) => prop(x, [[0, x + 90], [20, x], [128, x], [144, x + 90, 'easeIn']]);
+  const fade = () => prop(100, [[0, 0], [14, 100], [132, 100], [146, 0]]);
+  const card = rect({
+    name: 'Carte',
+    color: '#14161b',
+    radius: 18,
+    effects: [newEffect('shadow')],
+    props: defaultProps({ x: slide(X), y: prop(560), width: prop(660), height: prop(156), opacity: fade() }),
+  });
+  const pill = rect({ name: 'Bandeau', color: ACCENT, radius: 6, props: defaultProps({ x: slide(X), y: prop(516), width: prop(420), height: prop(36), opacity: fade() }) });
+  const pillText = text({
+    name: 'Compteur',
+    text: 'EN DIRECT · {{commentaires}} COMMENTAIRES',
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    maxWidth: 396,
+    props: defaultProps({ x: slide(X + 14), y: prop(523), opacity: fade() }),
+  });
+  const avatar = rect({ name: 'Avatar', shape: 'ellipse', color: '#3f8cff', props: defaultProps({ x: slide(X + 26), y: prop(596), width: prop(84), height: prop(84), opacity: fade() }) });
+  const initials = text({
+    name: 'Initiales',
+    text: 'AK',
+    fontSize: 32,
+    fontWeight: '800',
+    align: 'center',
+    maxWidth: 84,
+    editable: true,
+    fieldName: 'Initiales',
+    props: defaultProps({ x: slide(X + 26), y: prop(618), opacity: fade() }),
+  });
+  const author = text({
+    name: 'Auteur',
+    text: 'Aïcha Koné',
+    fontSize: 30,
+    fontWeight: '800',
+    color: ACCENT,
+    maxWidth: 500,
+    editable: true,
+    fieldName: 'Auteur',
+    props: defaultProps({ x: slide(X + 132), y: prop(588), opacity: fade() }),
+  });
+  const message = text({
+    name: 'Commentaire',
+    text: 'Très bonne émission ce soir !',
+    fontSize: 28,
+    fontWeight: '500',
+    color: '#e9e9ee',
+    maxWidth: 500,
+    editable: true,
+    fieldName: 'Commentaire',
+    props: defaultProps({ x: slide(X + 132), y: prop(636), opacity: fade() }),
+  });
+  return {
+    id: 'scene_comment',
+    name: 'Commentaire en direct',
+    width: 1920,
+    height: 1080,
+    fps: 50,
+    duration: 150,
+    inEnd: 24,
+    outStart: 128,
+    layers: [message, author, initials, avatar, pillText, pill, card],
+  };
+}
+
+/** Logique de démonstration : commentaires (simulés) → filtre → modération → file → synthé. */
+function commentLogic(itemId: string, sc: Scene) {
+  const byName = (n: string) => sc.layers.find((l) => l.name === n)!.id;
+  const n = (id: string, type: string, x: number, y: number, params: Record<string, unknown>, title?: string) => ({ id, type, x, y, params, title });
+  const w = (a: string, ap: string, b: string, bp: string) => ({ id: uid('w'), from: { node: a, port: ap }, to: { node: b, port: bp } });
+  return {
+    id: uid('g'),
+    name: 'Commentaires en direct',
+    enabled: true,
+    nodes: [
+      n('n_fb', 'fbComments', 40, 40, { mode: 'sim', rate: 'normal', edge: true, liveId: '' }),
+      n('n_count', 'varSet', 40, 230, { name: 'commentaires', op: 'inc' }, 'Compter les commentaires'),
+      n('n_kw', 'keywords', 290, 40, { mode: 'none', words: 'arnaque, spam, imbécile, nul, idiot, www.', path: 'text' }, 'Liste noire'),
+      n('n_empty', 'compare', 540, 40, { path: 'text', op: 'empty', operand: '' }, 'Commentaire vide ?'),
+      n('n_mod', 'moderation', 790, 40, { auto: false }),
+      n('n_queue', 'queue', 790, 230, { every: 8, max: 30 }, 'Un toutes les 8 s'),
+      n('n_show', 'show', 1040, 230, {
+        item: itemId,
+        fields: { [byName('Auteur')]: '{author}', [byName('Initiales')]: '{initials}', [byName('Commentaire')]: '{text|90}' },
+        take: true,
+      }),
+      n('n_log', 'log', 290, 230, { label: 'Rejeté' }),
+    ],
+    wires: [
+      w('n_fb', 'out', 'n_kw', 'in'),
+      w('n_fb', 'out', 'n_count', 'in'),
+      w('n_kw', 'yes', 'n_empty', 'in'),
+      w('n_kw', 'no', 'n_log', 'in'),
+      w('n_empty', 'no', 'n_mod', 'in'),
+      w('n_mod', 'out', 'n_queue', 'in'),
+      w('n_queue', 'out', 'n_show', 'in'),
+    ],
+  };
+}
+
 export function demoProject(): Project {
   const lt = lowerThird();
   const b = bug();
+  const cc = commentCard();
   const nameId = lt.layers[0].id;
   const roleId = lt.layers[1].id;
+  const commentItem = uid('r');
+  const ccFields: Record<string, string> = {};
+  for (const l of cc.layers) if (l.editable && l.kind === 'text') ccFields[l.id] = l.text;
   return {
     version: 1,
     name: 'Démo Incruste',
-    scenes: [lt, b],
+    scenes: [lt, b, cc],
+    variables: [{ id: uid('v'), name: 'commentaires', value: '0' }],
+    logic: [commentLogic(commentItem, cc)],
     rundown: [
       { id: uid('r'), sceneId: b.id, label: 'Logo permanent', channel: 2, fields: {} },
       {
@@ -213,6 +323,7 @@ export function demoProject(): Project {
         channel: 1,
         fields: { [nameId]: 'Yao Kouassi', [roleId]: 'Économiste' },
       },
+      { id: commentItem, sceneId: cc.id, label: 'Commentaire', channel: 3, fields: ccFields },
     ],
   };
 }

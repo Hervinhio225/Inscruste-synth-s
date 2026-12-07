@@ -179,10 +179,53 @@ export interface ProjectFont {
   src?: string;
 }
 
+// ---- Logique visuelle ----
+export interface LogicNode {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  /** Titre choisi par l'utilisateur (sinon le nom du type). */
+  title?: string;
+  params: Record<string, unknown>;
+}
+
+export interface LogicWire {
+  id: string;
+  from: { node: string; port: string };
+  to: { node: string; port: string };
+}
+
+export interface LogicGraph {
+  id: string;
+  name: string;
+  enabled: boolean;
+  nodes: LogicNode[];
+  wires: LogicWire[];
+}
+
+/** Variable globale : utilisable dans les textes avec {{nom}}. */
+export interface LogicVariable {
+  id: string;
+  name: string;
+  value: string;
+}
+
+/** Macro : groupe de nœuds enregistré, réutilisable dans n'importe quel graphe. */
+export interface LogicMacro {
+  id: string;
+  name: string;
+  nodes: LogicNode[];
+  wires: LogicWire[];
+}
+
 export interface Project {
   version: 1;
   name: string;
   scenes: Scene[];
   rundown: RundownItem[];
   fonts?: ProjectFont[];
+  logic?: LogicGraph[];
+  variables?: LogicVariable[];
+  macros?: LogicMacro[];
 }

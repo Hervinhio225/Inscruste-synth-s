@@ -1,4 +1,5 @@
 import { fontsVersion } from './fonts';
+import { interpolate } from './textVars';
 import {
   BevelFilter,
   ColorOverlayFilter,
@@ -342,7 +343,7 @@ export class SceneRenderer {
       node.w = w;
       node.h = h;
     } else if (layer.kind === 'text' && node.text) {
-      const raw = override ?? layer.text;
+      const raw = interpolate(override ?? layer.text);
       const str = layer.uppercase ? raw.toUpperCase() : raw;
       const sig = [str, layer.fontFamily, layer.fontSize, layer.fontWeight, layer.color, layer.letterSpacing, layer.align, layer.lineHeight, fontsVersion()].join('|');
       if (sig !== node.textSig) {

@@ -10,6 +10,7 @@ import type { Project } from '../model/types';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { setMediaBase } from '../render/media';
 import { syncFonts } from '../render/fonts';
+import { setTextVars } from '../render/textVars';
 import type { LiveInstance } from '../sequence/playout';
 
 const params = new URLSearchParams(location.search);
@@ -35,6 +36,7 @@ function connect() {
       syncFonts(project?.fonts);
     }
     else if (msg.type === 'live') live = msg.live;
+    else if (msg.type === 'vars') setTextVars(msg.vars || {});
   };
   ws.onclose = () => {
     // Pas d'application en face : on retente sans rien afficher à l'antenne.

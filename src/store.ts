@@ -4,7 +4,7 @@ import { newEffect } from './model/effects';
 import { ACCENT, demoProject, emptyScene } from './model/demo';
 import type { EaseName, Effect, Layer, LayerKind, Project, ProjectFont, PropPath, RundownItem, Scene } from './model/types';
 
-export type Mode = 'editor' | 'sequence';
+export type Mode = 'editor' | 'sequence' | 'logic';
 export type Tool = 'select' | 'text' | 'rect' | 'ellipse' | 'image' | 'mask' | 'hand' | 'zoom';
 
 export interface KeyRef {

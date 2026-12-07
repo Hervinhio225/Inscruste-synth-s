@@ -74,6 +74,28 @@ Plage : synthé complet, Entrée seule ou Sortie seule. Les calques son sont mix
 (transparence et son gardés) dans le dossier de l'application, puis utilisées comme les autres vidéos.
 Les vidéos sont encodées par FFmpeg, fourni avec l'application (`ffmpeg-static`) ; à défaut, celui installé sur l'ordinateur.
 
+## Logique visuelle
+
+Le mode **Logique** (bouton en haut, à côté d'Éditeur et Séquence) relie des blocs avec des câbles pour piloter les synthés tout seuls :
+
+- **Déclencheurs** : démarrage, bouton, minuterie, horloge, horaire, touche du clavier, passage à l'antenne, fichier surveillé, commentaires et réactions Facebook.
+- **Données** : valeur, lire/écrire une variable, champ d'un objet, compteur.
+- **Conditions** : comparer, mots-clés (liste noire), auteur, porte.
+- **Transformations** : texte avec modèle (`{author}`, `{text|90|maj}`), calcul, nombre, date.
+- **Flux** : file d'attente (un élément toutes les N s), modération, délai, compte à rebours, chrono.
+- **Actions** : afficher un élément du conducteur en remplissant ses champs, prendre / sortir de l'antenne, journal.
+
+Les variables s'écrivent `{{nom}}` dans n'importe quel texte de synthé, y compris dans la sortie OBS/vMix.
+Le **débogueur** affiche la valeur qui passe sur chaque câble ; le journal liste tout ce qui se passe.
+Une sélection de blocs peut être enregistrée comme **macro** et reposée d'un glisser.
+
+**Mode simulation** : sans compte connecté, le bloc « Commentaires Facebook » génère de faux commentaires
+(cas limites compris : très longs, emojis, insultes) pour répéter hors direct. Le moniteur Programme de la
+Séquence peut être encadré comme un direct Facebook, Instagram (vertical) ou YouTube, zones masquées hachurées.
+
+**Facebook réel** : renseigne l'identifiant de la Page et un jeton de Page (application Meta) dans le panneau du bloc,
+puis « Tester ». Le jeton reste sur l'ordinateur, il n'est jamais enregistré dans le projet.
+
 ## Raccourcis
 
 | Touche | Action |
@@ -94,3 +116,4 @@ Les vidéos sont encodées par FFmpeg, fourni avec l'application (`ffmpeg-static
 - `src/render/` : rendu PixiJS (WebGL) des synthés, canevas de l'Éditeur et moniteurs.
 - `src/ui/` : panneaux de l'Éditeur (outils, calques, propriétés, ligne de temps).
 - `src/sequence/` : conducteur et moteur de diffusion (Entrée → Boucle → Sortie).
+- `src/logic/` : logique visuelle (blocs, moteur, simulation, cadres réseaux sociaux) ; `electron/social.cjs` : connecteur Facebook.
