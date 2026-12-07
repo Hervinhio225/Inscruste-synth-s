@@ -1,6 +1,6 @@
 {
   "name": "incruste",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Synthés TV en direct",
   "main": "electron/main.cjs",
   "scripts": {
@@ -39,19 +39,61 @@
   "build": {
     "appId": "app.incruste",
     "productName": "Incruste",
+    "copyright": "Incruste",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
     "files": [
       "dist/**",
-      "electron/**"
+      "electron/**",
+      "package.json"
     ],
-    "win": {
-      "target": "nsis"
-    },
-    "mac": {
-      "target": "dmg",
-      "category": "public.app-category.video"
-    },
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"
-    ]
-  }
+    ],
+    "artifactName": "Incruste-${version}-${os}-${arch}.${ext}",
+    "fileAssociations": [
+      {
+        "ext": "incruste",
+        "name": "Projet Incruste",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Incruste",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "Incruste ${version}"
+    },
+    "publish": null
+  },
+  "author": "Hervinhio"
 }
