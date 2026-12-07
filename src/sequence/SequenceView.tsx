@@ -18,6 +18,8 @@ export function SequenceView() {
   const moveRundownItem = useStore((s) => s.moveRundownItem);
   const { cuedId, cue, live, take, takeOut, clearAll, updateFields } = usePlayout();
   const [dragId, setDragId] = useState<string | null>(null);
+  // Écoute antenne : le son des vidéos et des calques son sort aussi par l'ordinateur.
+  const [listen, setListen] = useState(true);
 
   const rundown = project.rundown;
   const cued = rundown.find((r) => r.id === cuedId) ?? null;
@@ -159,15 +161,23 @@ export function SequenceView() {
             <div className="monitor-label">
               <span className={`lamp ${live.length ? 'red' : ''}`} /> Antenne
               <span className="muted small"> · {live.length} couche{live.length > 1 ? 's' : ''}</span>
+              <button
+                className={`icon-btn listen ${listen ? 'on' : ''}`}
+                data-tip={listen ? 'Écoute antenne activée : couper' : 'Écoute antenne coupée : activer'}
+                onClick={() => setListen(!listen)}
+              >
+                <Icon.audio />
+              </button>
             </div>
             <Monitor
+              audio={listen}
               getLayers={() => {
                 const st = useStore.getState().project;
                 return usePlayout
                   .getState()
                   .live.map((l) => {
                     const sc = st.scenes.find((s) => s.id === l.sceneId);
-                    return sc ? { key: l.key, scene: sc, t: l.t, fields: l.fields, channel: l.channel } : null;
+                    return sc ? { key: l.key, scene: sc, t: l.t, fields: l.fields, channel: l.channel, clock: l.elapsed } : null;
                   })
                   .filter((x): x is NonNullable<typeof x> => !!x);
               }}

@@ -1,7 +1,8 @@
 import { evalProp, getProp } from '../model/anim';
 import { EFFECTS, UNIVERSES, effectDef, type ParamDef } from '../model/effects';
 import { PRESETS } from '../model/presets';
-import type { AnimPropName, Effect, Layer, PropPath, RectLayer, TextLayer } from '../model/types';
+import { formatTime } from '../model/anim';
+import type { AnimPropName, Effect, Layer, MediaLayer, PropPath, RectLayer, TextLayer } from '../model/types';
 import { PROP_LABELS } from '../model/types';
 import { currentScene, useStore } from '../store';
 import { Diamond, Icon } from './icons';
@@ -32,17 +33,21 @@ export const PROP_UI: Record<AnimPropName, NumUI> = {
   width: { step: 1, suffix: 'px', min: 0 },
   height: { step: 1, suffix: 'px', min: 0 },
   blur: { step: 0.2, suffix: 'px', min: 0, decimals: 1 },
+  volume: { step: 0.5, suffix: '%', min: 0, max: 100 },
 };
 
 export function propsFor(l: Layer): AnimPropName[] {
+  if (l.kind === 'audio') return ['volume'];
   const base: AnimPropName[] = ['x', 'y', 'scale', 'rotation', 'opacity'];
   if (l.kind !== 'text') base.push('width', 'height');
+  if (l.kind === 'video') base.push('volume');
   return base;
 }
 
 /** Toutes les lignes animables d'un calque : transformations, flou, puis paramètres d'effets. */
 export function animRows(l: Layer): { path: PropPath; label: string; ui: NumUI }[] {
-  const rows: { path: PropPath; label: string; ui: NumUI }[] = [...propsFor(l), 'blur' as AnimPropName].map((n) => ({
+  const names = l.kind === 'audio' ? propsFor(l) : [...propsFor(l), 'blur' as AnimPropName];
+  const rows: { path: PropPath; label: string; ui: NumUI }[] = names.map((n) => ({
     path: n,
     label: PROP_LABELS[n],
     ui: PROP_UI[n],
@@ -313,6 +318,65 @@ function ShapeProps({ layer }: { layer: RectLayer }) {
   );
 }
 
+function MediaSection({ layer }: { layer: MediaLayer }) {
+  const scene = useStore(currentScene);
+  const updateLayer = useStore((s) => s.updateLayer);
+  const time = useStore((s) => s.time);
+  const up = (p: Partial<MediaLayer>, c?: string) => updateLayer(layer.id, p as Partial<Layer>, c);
+  const isMov = /\.mov$/i.test(layer.fileName);
+  return (
+    <Section title={layer.kind === 'video' ? 'Vidéo' : 'Son'}>
+      <Row label="Fichier">
+        <span className="file-name" data-tip={layer.mediaPath ?? layer.fileName}>
+          {layer.fileName}
+        </span>
+      </Row>
+      <Row label="Durée">
+        <span className="mono small">{layer.mediaDuration ? `${layer.mediaDuration.toFixed(2)} s` : 'inconnue'}</span>
+      </Row>
+      {layer.kind === 'video' && (
+        <>
+          <BaseRow layer={layer} name="width" />
+          <BaseRow layer={layer} name="height" />
+        </>
+      )}
+      <Row label="Démarre à">
+        <ScrubNumber
+          value={layer.startFrame}
+          min={0}
+          max={scene.duration}
+          suffix={`im. (${formatTime(layer.startFrame, scene.fps).slice(3)})`}
+          onChange={(v) => up({ startFrame: Math.round(v) }, `sf:${layer.id}`)}
+        />
+      </Row>
+      <Row label="">
+        <button className="btn small" onClick={() => up({ startFrame: time })}>
+          Démarrer à la tête de lecture
+        </button>
+      </Row>
+      <BaseRow layer={layer} name="volume" />
+      <Row label="En boucle">
+        <input type="checkbox" className="check" checked={layer.loop} onChange={(e) => up({ loop: e.target.checked })} />
+      </Row>
+      {layer.kind === 'video' && (
+        <Row label="Couper le son">
+          <input type="checkbox" className="check" checked={layer.muted} onChange={(e) => up({ muted: e.target.checked } as Partial<MediaLayer>)} />
+        </Row>
+      )}
+      {layer.kind === 'video' && isMov && (
+        <p className="hint mask-hint">
+          Les .mov (ProRes) ne sont pas lisibles par le moteur de rendu. Pour une vidéo avec transparence, exporte-la en WebM (VP9 avec canal alpha).
+        </p>
+      )}
+      <p className="hint">
+        {layer.kind === 'video'
+          ? 'Les WebM avec canal alpha gardent leur transparence. À l’antenne, la vidéo démarre quand le synthé entre.'
+          : 'À l’antenne, le son démarre quand le synthé entre (plus le décalage « Démarre à »). Il sort aussi dans OBS / vMix.'}
+      </p>
+    </Section>
+  );
+}
+
 function EffectCard({ layer, fx, index, count }: { layer: Layer; fx: Effect; index: number; count: number }) {
   const updateEffect = useStore((s) => s.updateEffect);
   const removeEffect = useStore((s) => s.removeEffect);
@@ -469,6 +533,7 @@ export function PropertiesPanel() {
         <SceneProps />
       ) : (
         <>
+          {layer.kind !== 'audio' && (
           <Section title="Transformation">
             {propsFor(layer)
               .filter((n) => n !== 'width' && n !== 'height')
@@ -489,8 +554,10 @@ export function PropertiesPanel() {
               </div>
             </Row>
           </Section>
+          )}
           {layer.kind === 'text' && <TextProps layer={layer} />}
           {layer.kind === 'rect' && <ShapeProps layer={layer} />}
+          {(layer.kind === 'video' || layer.kind === 'audio') && <MediaSection layer={layer} />}
           {layer.kind === 'image' && (
             <Section title="Image">
               <BaseRow layer={layer} name="width" />
@@ -502,9 +569,13 @@ export function PropertiesPanel() {
               </Row>
             </Section>
           )}
-          <EffectsSection layer={layer} />
-          <MaskSection layer={layer} />
-          <PresetsSection layer={layer} />
+          {layer.kind !== 'audio' && (
+            <>
+              <EffectsSection layer={layer} />
+              <MaskSection layer={layer} />
+              <PresetsSection layer={layer} />
+            </>
+          )}
           <Section title="Direct">
             <Row label="Modifiable">
               <input

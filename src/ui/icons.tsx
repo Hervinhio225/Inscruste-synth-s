@@ -29,6 +29,18 @@ export const Icon = {
       <ellipse cx="12" cy="12" rx="8.5" ry="6.5" />
     </Svg>
   ),
+  video: () => (
+    <Svg>
+      <rect x="3" y="6" width="13" height="12" rx="1.5" />
+      <path d="M16 10.5l5-3v9l-5-3z" />
+    </Svg>
+  ),
+  audio: () => (
+    <Svg>
+      <path d="M4 10v4h4l5 4V6L8 10z" />
+      <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" />
+    </Svg>
+  ),
   image: () => (
     <Svg>
       <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />

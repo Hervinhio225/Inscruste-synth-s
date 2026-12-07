@@ -8,6 +8,7 @@ import '@fontsource/inter/900.css';
 import { Application, Container, Graphics } from 'pixi.js';
 import type { Project } from '../model/types';
 import { SceneRenderer } from '../render/SceneRenderer';
+import { setMediaBase } from '../render/media';
 import type { LiveInstance } from '../sequence/playout';
 
 const params = new URLSearchParams(location.search);
@@ -16,6 +17,7 @@ const BG: Record<string, number> = { black: 0x000000, green: 0x00b140, blue: 0x0
 const W = Number(params.get('w') ?? 1920);
 const H = Number(params.get('h') ?? 1080);
 const port = params.get('port') ?? (location.port && location.port !== '5173' ? location.port : '5250');
+setMediaBase(`http://${location.hostname || 'localhost'}:${port}`);
 const wsUrl = params.get('ws') ?? `ws://${location.hostname || 'localhost'}:${port}/ws`;
 
 let project: Project | null = null;
@@ -42,7 +44,7 @@ function connect() {
 (async () => {
   await Promise.all(['400', '500', '700', '800', '900'].map((w) => document.fonts.load(`${w} 32px Inter`))).catch(() => undefined);
   const app = new Application();
-  await app.init({
+  await app.init({ preference: 'webgl',
     resizeTo: window,
     backgroundAlpha: bg === 'transparent' ? 0 : 1,
     background: BG[bg] ?? 0x000000,
@@ -71,11 +73,11 @@ function connect() {
         seen.add(l.key);
         let r = renderers.get(l.key);
         if (!r) {
-          r = new SceneRenderer();
+          r = new SceneRenderer({ audio: params.get('audio') !== '0' });
           renderers.set(l.key, r);
           content.addChild(r.root);
         }
-        r.render(sc, Math.max(0, l.t), l.fields, scale);
+        r.render(sc, Math.max(0, l.t), l.fields, scale, l.elapsed);
         content.setChildIndex(r.root, Math.min(i, content.children.length - 1));
       });
     }

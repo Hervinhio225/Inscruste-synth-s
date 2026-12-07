@@ -141,12 +141,44 @@ function PropTrack({ layer, name, ppf, width, duration }: { layer: Layer; name: 
   );
 }
 
-function LayerTrack({ layer, ppf, width, duration }: { layer: Layer; ppf: number; width: number; duration: number }) {
+/** Barre d'un média (vidéo ou son) : on la fait glisser pour choisir quand la lecture commence. */
+function MediaBar({ layer, ppf, scene }: { layer: Layer; ppf: number; scene: Scene }) {
+  const updateLayer = useStore((s) => s.updateLayer);
+  const drag = useRef<{ x: number; f0: number } | null>(null);
+  if (layer.kind !== 'video' && layer.kind !== 'audio') return null;
+  const start = layer.startFrame;
+  const len = layer.loop || !layer.mediaDuration ? scene.duration - start : Math.min(scene.duration - start, layer.mediaDuration * scene.fps);
+  return (
+    <div
+      className={`media-bar kind-${layer.kind} ${layer.loop ? 'loop' : ''}`}
+      style={{ left: PAD + start * ppf, width: Math.max(4, len * ppf) }}
+      data-tip={`${layer.fileName} · démarre à l'image ${start}${layer.loop ? ' · en boucle' : ''}`}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        drag.current = { x: e.clientX, f0: start };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const f = Math.max(0, Math.min(scene.duration - 1, d.f0 + Math.round((e.clientX - d.x) / ppf)));
+        if (f !== layer.startFrame) updateLayer(layer.id, { startFrame: f } as Partial<Layer>, `media-start:${layer.id}`);
+      }}
+      onPointerUp={() => (drag.current = null)}
+    >
+      {layer.fileName}
+    </div>
+  );
+}
+
+function LayerTrack({ layer, ppf, width, scene }: { layer: Layer; ppf: number; width: number; scene: Scene }) {
+  const duration = scene.duration;
   const all = new Set<number>();
   for (const p of allProps(layer)) for (const k of p.keys) all.add(k.t);
   return (
     <div className="track layer-track" style={{ width }}>
       <div className={`layer-bar kind-${layer.kind}`} style={{ left: PAD, width: duration * ppf }} />
+      <MediaBar layer={layer} ppf={ppf} scene={scene} />
       {[...all].map((t) => (
         <div key={t} className="summary-kf" style={{ left: PAD + t * ppf }} />
       ))}
@@ -304,7 +336,7 @@ export function Timeline() {
                   <span className={`kind kind-${l.kind}`}>{kindIcon(l)}</span>
                   <span className="grow ellipsis">{l.name}</span>
                 </div>
-                <LayerTrack layer={l} ppf={ppf} width={width} duration={scene.duration} />
+                <LayerTrack layer={l} ppf={ppf} width={width} scene={scene} />
               </div>
               {expanded[l.id] &&
                 animRows(l).map(({ path: n, label, ui }) => (

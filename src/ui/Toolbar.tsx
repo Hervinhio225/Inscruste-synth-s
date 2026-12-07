@@ -6,7 +6,7 @@ export const TOOLS: { id: Tool; label: string; key: string; icon: () => JSX.Elem
   { id: 'text', label: 'Texte', key: 'T', icon: Icon.text },
   { id: 'rect', label: 'Rectangle', key: 'R', icon: Icon.rect },
   { id: 'ellipse', label: 'Ellipse', key: 'E', icon: Icon.ellipse },
-  { id: 'image', label: 'Image', key: 'I', icon: Icon.image },
+  { id: 'image', label: 'Image, vidéo ou son', key: 'I', icon: Icon.image },
   { id: 'mask', label: 'Masque', key: 'M', icon: Icon.mask },
   { id: 'hand', label: 'Main', key: 'H', icon: Icon.hand },
   { id: 'zoom', label: 'Zoom', key: 'Z', icon: Icon.zoom },

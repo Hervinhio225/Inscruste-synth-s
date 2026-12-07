@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { defaultProps, prop } from './model/anim';
+import { defaultProps, ensureProps, prop } from './model/anim';
+import { AUDIO_EXT, VIDEO_EXT, setMediaBase } from './render/media';
 import { demoProject } from './model/demo';
 import type { Project } from './model/types';
 import { EditorCanvas } from './render/EditorCanvas';
@@ -29,9 +30,11 @@ declare global {
       saveProject: (json: string, path: string | null) => Promise<string | null>;
       openProject: () => Promise<{ path: string; json: string } | null>;
       platform: string;
+      pathForFile?: (f: File) => string;
       output: {
         sendProject: (p: Project) => void;
         sendLive: (l: unknown) => void;
+        allowMedia?: (path: string) => void;
         info: () => Promise<OutputInfo>;
         openScreen: (opts: { displayId: number; bg: string } | null) => Promise<boolean>;
         onClients: (cb: (n: number) => void) => void;
@@ -89,6 +92,72 @@ function readImage(file: File): Promise<{ src: string; w: number; h: number }> {
     fr.onerror = reject;
     fr.readAsDataURL(file);
   });
+}
+
+function readMedia(file: File, kind: 'video' | 'audio'): Promise<{ url: string; w: number; h: number; duration: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const el = document.createElement(kind);
+    el.preload = 'metadata';
+    el.onloadedmetadata = () =>
+      resolve({
+        url,
+        w: el instanceof HTMLVideoElement ? el.videoWidth : 0,
+        h: el instanceof HTMLVideoElement ? el.videoHeight : 0,
+        duration: Number.isFinite(el.duration) ? el.duration : 0,
+      });
+    el.onerror = () => resolve({ url, w: 1280, h: 720, duration: 0 });
+    el.src = url;
+  });
+}
+
+/** Ajoute une vidéo ou un son au synthé : la lecture démarre à la tête de lecture. */
+async function placeMedia(file: File, kind: 'video' | 'audio', x?: number, y?: number) {
+  const info = await readMedia(file, kind);
+  const st = useStore.getState();
+  const path = window.incruste?.pathForFile?.(file) || undefined;
+  if (path) window.incruste?.output.allowMedia?.(path);
+  else useStore.getState().set({ status: 'Version navigateur : le média ne sera pas enregistré avec le projet' });
+  const common = {
+    name: file.name.replace(/\.[^.]+$/, ''),
+    fileName: file.name,
+    mediaPath: path,
+    src: path ? undefined : info.url,
+    startFrame: st.time,
+    mediaDuration: info.duration,
+    loop: false,
+  };
+  if (kind === 'video') {
+    const sc = currentScene(st);
+    const fit = Math.min(1, sc.width / (info.w || 1), sc.height / (info.h || 1));
+    const w = Math.round((info.w || 1280) * fit);
+    const h = Math.round((info.h || 720) * fit);
+    const px = x ?? (sc.width - w) / 2;
+    const py = y ?? (sc.height - h) / 2;
+    st.addLayer('video', Math.round(px), Math.round(py), {
+      ...common,
+      naturalW: info.w,
+      naturalH: info.h,
+      muted: false,
+      props: defaultProps({ x: prop(Math.round(px)), y: prop(Math.round(py)), width: prop(w), height: prop(h) }),
+    } as never);
+  } else {
+    st.addLayer('audio', 0, 0, common as never);
+  }
+}
+
+function mediaKind(f: File): 'image' | 'video' | 'audio' | null {
+  if (f.type.startsWith('image/')) return 'image';
+  if (f.type.startsWith('video/') || VIDEO_EXT.test(f.name)) return 'video';
+  if (f.type.startsWith('audio/') || AUDIO_EXT.test(f.name)) return 'audio';
+  return null;
+}
+
+async function importFile(f: File, x?: number, y?: number) {
+  const k = mediaKind(f);
+  if (k === 'image') await placeImage(f, x, y);
+  else if (k === 'video' || k === 'audio') await placeMedia(f, k, x, y);
+  else useStore.getState().set({ status: `Format non pris en charge : ${f.name}` });
 }
 
 async function placeImage(file: File, x = 760, y = 340) {
@@ -157,7 +226,7 @@ function TopBar({ fileInput }: { fileInput: React.RefObject<HTMLInputElement | n
           { label: 'Ouvrir…', key: 'Ctrl+O', run: () => openProject(fileInput.current) },
           { label: 'Enregistrer', key: 'Ctrl+S', run: saveProject },
           null,
-          { label: 'Importer une image…', run: () => window.dispatchEvent(new CustomEvent('incruste:import-image', { detail: {} })) },
+          { label: 'Importer une image, une vidéo ou un son…', run: () => window.dispatchEvent(new CustomEvent('incruste:import-image', { detail: {} })) },
           { label: 'Exporter (PNG, ProRes, MP4) · bientôt', run: () => {}, disabled: true },
         ]}
       />
@@ -358,6 +427,7 @@ export function App() {
   useEffect(() => {
     const out = window.incruste?.output;
     if (!out) return;
+    out.info().then((i) => i.port && setMediaBase(`http://localhost:${i.port}`));
     out.sendProject(useStore.getState().project);
     let timer = 0;
     const unsub = useStore.subscribe((s, prev) => {
@@ -471,11 +541,11 @@ export function App() {
       if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
     };
     const onDrop = async (e: DragEvent) => {
-      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => mediaKind(f));
       if (!files.length) return;
       e.preventDefault();
       useStore.getState().setMode('editor');
-      for (const [i, f] of files.entries()) await placeImage(f, 700 + i * 40, 300 + i * 40);
+      for (const f of files) await importFile(f);
     };
     window.addEventListener('incruste:import-image', onImport);
     window.addEventListener('incruste:replace-image', onReplace);
@@ -510,7 +580,7 @@ export function App() {
       <input
         ref={imageInput}
         type="file"
-        accept="image/png,image/jpeg,image/svg+xml,image/webp"
+        accept="image/png,image/jpeg,image/svg+xml,image/webp,video/*,audio/*,.webm,.mov,.mp4,.mp3,.wav,.m4a,.ogg"
         hidden
         onChange={async (e) => {
           const f = e.target.files?.[0];
@@ -520,7 +590,7 @@ export function App() {
           if (tgt.layerId) {
             const { src, w, h } = await readImage(f);
             useStore.getState().updateLayer(tgt.layerId, { src, naturalW: w, naturalH: h } as never);
-          } else await placeImage(f, tgt.x, tgt.y);
+          } else await importFile(f, tgt.x, tgt.y);
         }}
       />
     </div>

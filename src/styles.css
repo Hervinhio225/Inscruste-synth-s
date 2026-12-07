@@ -1436,3 +1436,65 @@ textarea.text-input {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.kind-video {
+  color: #b48cff;
+}
+.kind-audio {
+  color: #2fd27c;
+}
+.layer-bar.kind-video {
+  background: #b48cff;
+}
+.layer-bar.kind-audio {
+  background: #2fd27c;
+}
+.media-bar {
+  position: absolute;
+  top: 5px;
+  height: 17px;
+  border-radius: 3px;
+  cursor: grab;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #0f1012;
+  white-space: nowrap;
+  overflow: hidden;
+  z-index: 1;
+}
+.media-bar.kind-video {
+  background: linear-gradient(180deg, #c4a2ff, #9a6cf5);
+}
+.media-bar.kind-audio {
+  background: repeating-linear-gradient(90deg, #39d98a 0 2px, #2bb873 2px 4px);
+}
+.media-bar.loop {
+  border-right: 2px dashed rgba(255, 255, 255, 0.6);
+}
+.media-bar:active {
+  cursor: grabbing;
+}
+.summary-kf {
+  z-index: 2;
+  pointer-events: none;
+}
+.file-name {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.monitor-label .listen {
+  margin-left: auto;
+}
+.monitor-label .listen svg {
+  width: 16px;
+  height: 16px;
+}
+.monitor-label .listen:not(.on) {
+  opacity: 0.6;
+}

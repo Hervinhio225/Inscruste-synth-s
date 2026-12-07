@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { defaultProps, evalProp, getProp, prop, uid } from './model/anim';
+import { defaultProps, ensureProps, evalProp, getProp, prop, uid } from './model/anim';
 import { newEffect } from './model/effects';
 import { ACCENT, demoProject, emptyScene } from './model/demo';
 import type { EaseName, Effect, Layer, LayerKind, Project, PropPath, RundownItem, Scene } from './model/types';
@@ -268,7 +268,9 @@ export const useStore = create<State>((set, get) => ({
         props: defaultProps({ x: prop(x), y: prop(y), width: prop(400), height: prop(400) }),
       };
     }
-    layer = { ...layer, ...extra } as Layer;
+    layer = { ...layer, ...extra, kind } as Layer;
+    if (kind === 'video') layer.name = (extra as Partial<Layer>).name ?? `Vidéo ${count}`;
+    if (kind === 'audio') layer.name = (extra as Partial<Layer>).name ?? `Son ${count}`;
     get().mutate((p) => {
       p.scenes.find((s) => s.id === sceneId)?.layers.unshift(layer);
     });
@@ -411,6 +413,7 @@ export const useStore = create<State>((set, get) => ({
     get().setScene(get().project.scenes[0].id);
   },
   loadProject: (project, path) => {
+    for (const sc of project.scenes) for (const l of sc.layers) ensureProps(l);
     set({
       project,
       past: [],
