@@ -61,7 +61,7 @@ function ExportPanel() {
   const w = Math.max(2, Math.round((scene.width * prefs.scale) / 2) * 2);
   const h = Math.max(2, Math.round((scene.height * prefs.scale) / 2) * 2);
   const blocked = def.ffmpeg && !ffmpeg?.ok ? (api ? 'FFmpeg est introuvable : installe-le ou réinstalle Incruste.' : "Les vidéos s'exportent depuis l'application de bureau.") : def.id === 'pngseq' && !api ? "La séquence PNG s'exporte depuis l'application de bureau." : null;
-  const groups = useMemo(() => ['Images', 'Vidéos'] as const, []);
+  const columns = useMemo(() => [['Images', 'Vidéos sur fond'], ['Vidéos transparentes']] as const, []);
   const set = (p: Partial<typeof prefs>) => setPrefs((x) => ({ ...x, ...p }));
 
   const go = async () => {
@@ -97,17 +97,21 @@ function ExportPanel() {
         </div>
 
         <div className="export-formats">
-          {groups.map((g) => (
-            <div key={g} className="export-group">
-              <div className="modal-heading">{g}</div>
-              {FORMATS.filter((f) => f.group === g).map((f) => (
-                <button key={f.id} className={`export-format ${prefs.format === f.id ? 'on' : ''}`} disabled={running} onClick={() => set({ format: f.id })}>
-                  <span className="export-format-name">
-                    {f.label}
-                    {f.alpha && <span className="tag">Alpha</span>}
-                  </span>
-                  <span className="export-format-detail">{f.detail}</span>
-                </button>
+          {columns.map((col, ci) => (
+            <div key={ci} className="export-col">
+              {col.map((g) => (
+                <div key={g} className="export-group">
+                  <div className="modal-heading">{g}</div>
+                  {FORMATS.filter((f) => f.group === g).map((f) => (
+                    <button key={f.id} className={`export-format ${prefs.format === f.id ? 'on' : ''}`} disabled={running} onClick={() => set({ format: f.id })}>
+                      <span className="export-format-name">
+                        {f.label}
+                        {f.alpha && <span className="tag">Alpha</span>}
+                      </span>
+                      <span className="export-format-detail">{f.detail}</span>
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           ))}

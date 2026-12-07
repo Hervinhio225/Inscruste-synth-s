@@ -1729,3 +1729,11 @@ textarea.text-input {
   margin-top: 10px;
   text-align: right;
 }
+.export-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal.export-modal {
+  width: min(720px, calc(100vw - 48px));
+}
