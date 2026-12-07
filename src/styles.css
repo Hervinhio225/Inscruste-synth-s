@@ -1598,3 +1598,134 @@ textarea.text-input {
   background: var(--accent-2);
   border-color: var(--accent-2);
 }
+
+/* ---- Export ---- */
+.modal.export-modal {
+  width: min(680px, calc(100vw - 48px));
+}
+.modal-title .grow,
+.modal-actions .grow {
+  flex: 1;
+}
+.export-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.export-formats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.export-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.export-format {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: var(--bg1);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.export-format:hover:not(:disabled) {
+  border-color: var(--line2);
+  background: var(--bg3);
+}
+.export-format.on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.export-format-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  color: var(--text);
+}
+.export-format-detail {
+  font-size: 11.5px;
+  color: var(--text2);
+  line-height: 1.4;
+}
+.export-format .tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--k-image);
+  background: rgba(79, 216, 165, 0.12);
+}
+.export-options {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.export-opt {
+  display: grid;
+  grid-template-columns: 64px auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.export-opt > span:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.export-opt .muted,
+.export-foot.muted {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.export-opt.export-check input {
+  justify-self: start;
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+.export-progress {
+  margin-top: 16px;
+}
+.export-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg4);
+  overflow: hidden;
+}
+.export-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+.export-bar > div.err {
+  background: var(--red);
+}
+.export-progress-text {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--text2);
+}
+.export-path {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+}
+.modal-actions {
+  gap: 8px;
+  align-items: center;
+}
+.export-foot {
+  margin-top: 10px;
+  text-align: right;
+}

@@ -35,6 +35,7 @@ interface State {
   zoom: number | 'fit';
   status: string;
   /** Fenêtre d'avertissement (fichiers ou polices manquants…). */
+  exportOpen: boolean;
   notice: { title: string; sections: { heading: string; items: string[]; hint?: string }[] } | null;
 
   // --- actions
@@ -110,6 +111,7 @@ export const useStore = create<State>((set, get) => ({
   zoom: 'fit',
   status: 'Prêt',
   notice: null,
+  exportOpen: false,
 
   mutate: (fn, coalesce) => {
     const s = get();

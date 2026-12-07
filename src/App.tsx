@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { defaultProps, ensureProps, prop } from './model/anim';
 import { AUDIO_EXT, VIDEO_EXT, setMediaBase } from './render/media';
+import { ExportDialog } from './export/ExportDialog';
 import { missingFonts, primaryFamily, syncFonts } from './render/fonts';
 import { demoProject } from './model/demo';
 import type { Project } from './model/types';
@@ -34,6 +35,16 @@ declare global {
       saveProject: (json: string, path: string | null) => Promise<SaveResult>;
       openProject: () => Promise<OpenResult>;
       openProjectPath?: (path: string) => Promise<OpenResult>;
+      exporter?: {
+        check: () => Promise<{ ok: boolean; version?: string }>;
+        choose: (format: string, name: string) => Promise<{ file?: string; dir?: string; prefix?: string } | null>;
+        start: (opts: unknown) => Promise<number | { error: string }>;
+        frame: (id: number, buf: ArrayBuffer) => Promise<{ ok: boolean; error?: string }>;
+        finish: (id: number) => Promise<{ ok: boolean; file?: string; bytes?: number; error?: string }>;
+        cancel: (id: number) => Promise<void>;
+        write: (file: string, buf: ArrayBuffer) => Promise<boolean>;
+        reveal: (path: string) => Promise<void>;
+      };
       platform: string;
       pathForFile?: (f: File) => string;
       output: {
@@ -295,7 +306,7 @@ function TopBar({ fileInput }: { fileInput: React.RefObject<HTMLInputElement | n
           { label: 'Enregistrer sous…', key: 'Ctrl+Maj+S', run: () => saveProject(true) },
           null,
           { label: 'Importer une image, une vidéo ou un son…', run: () => window.dispatchEvent(new CustomEvent('incruste:import-image', { detail: {} })) },
-          { label: 'Exporter (PNG, ProRes, MP4) · bientôt', run: () => {}, disabled: true },
+          { label: 'Exporter (PNG, WebM, ProRes, MP4, GIF)…', key: 'Ctrl+E', run: () => st().set({ exportOpen: true }) },
         ]}
       />
       <Menu
@@ -567,6 +578,13 @@ export function App() {
       if (tgt instanceof HTMLInputElement || tgt instanceof HTMLTextAreaElement || tgt instanceof HTMLSelectElement) return;
       const s = useStore.getState();
       const mod = e.ctrlKey || e.metaKey;
+      // Une fenêtre est ouverte : les raccourcis de l'éditeur et du direct sont suspendus.
+      if (s.exportOpen || s.notice) return;
+      if (mod && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        s.set({ exportOpen: true });
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) s.redo();
@@ -689,6 +707,7 @@ export function App() {
       <div className="main">{mode === 'editor' ? <EditorView /> : <SequenceView />}</div>
       <StatusBar />
       <NoticeDialog />
+      <ExportDialog />
       <input
         ref={fileInput}
         type="file"
