@@ -22,6 +22,8 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
+      // Le direct doit continuer quand la fenêtre est réduite ou masquée.
+      backgroundThrottling: false,
     },
   });
   if (DEV_URL) mainWin.loadURL(DEV_URL);
@@ -93,6 +95,7 @@ ipcMain.handle('output:screen', (_e, opts) => {
     backgroundColor: '#000000',
     title: 'Incruste · Antenne',
     autoHideMenuBar: true,
+    webPreferences: { backgroundThrottling: false },
   });
   // Échap ferme la fenêtre d'antenne.
   screenWin.webContents.on('before-input-event', (_ev, input) => {

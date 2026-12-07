@@ -305,7 +305,6 @@ export function App() {
     let raf = 0;
     let last = performance.now();
     let acc = 0;
-    let lastLive: unknown = null;
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -327,17 +326,30 @@ export function App() {
           s.set({ time: t });
         }
       }
-      usePlayout.getState().tick(dt, s.project.scenes);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Moteur de diffusion : minuterie indépendante de l'affichage, pour que l'antenne continue
+  // même quand la fenêtre d'Incruste est réduite ou cachée par la fenêtre plein écran.
+  useEffect(() => {
+    let last = performance.now();
+    let lastLive: unknown = null;
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.25, (now - last) / 1000);
+      last = now;
+      usePlayout.getState().tick(dt, useStore.getState().project.scenes);
       // Pousse l'état du direct vers les sorties (OBS, vMix, second écran).
       const live = usePlayout.getState().live;
       if (live !== lastLive) {
         lastLive = live;
         window.incruste?.output.sendLive(live);
       }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    }, 1000 / 120);
+    return () => clearInterval(id);
   }, []);
 
   // Le projet est envoyé aux sorties à chaque modification (au plus 5 fois par seconde).
