@@ -1,0 +1,50 @@
+{
+  "name": "incruste",
+  "version": "0.1.0",
+  "description": "Synthés TV en direct",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env-shell INCRUSTE_DEV_URL=http://localhost:5173 electron .\"",
+    "web": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p .",
+    "start": "vite build && electron .",
+    "dist": "vite build && electron-builder"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "pixi.js": "^8.23.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "ws": "^8.23.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "wait-on": "^9.5.1"
+  },
+  "productName": "Incruste",
+  "build": {
+    "appId": "app.incruste",
+    "productName": "Incruste",
+    "files": [
+      "dist/**",
+      "electron/**"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.video"
+    }
+  }
+}

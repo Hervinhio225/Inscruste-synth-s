@@ -1,0 +1,50 @@
+# Incruste (V1 en construction)
+
+Logiciel de bureau pour créer et lancer des synthés TV en direct. Deux grandes parties :
+
+- **Éditeur** : canevas 1920×1080 avec zones de sécurité, outils (Sélection V, Texte T, Forme R, Image I, Main H, Zoom Z), calques, propriétés, ligne de temps à images clés avec courbes (linéaire, douce, dépassement, élastique, rebond, maintien) et phases Entrée / Boucle / Sortie.
+- **Séquence** : conducteur, Prévisualisation et Antenne, plusieurs couches simultanées, formulaire du direct (champs modifiables), touches F2 Antenne, F3 Retirer, F4 Tout retirer.
+
+## Lancer sur ton ordinateur (Windows ou Mac)
+
+1. Installe [Node.js](https://nodejs.org) version 20 ou plus récente (version « LTS »).
+2. Décompresse le dossier, ouvre un terminal dedans, puis :
+
+```
+npm install
+npm start
+```
+
+`npm start` construit l'interface et ouvre l'application. Pendant le développement, `npm run dev` recharge l'appli à chaque modification.
+
+Pour fabriquer un installateur : `npm run dist` (crée un `.exe` sous Windows, un `.dmg` sur Mac, dans le dossier `release/` ou `dist/`).
+
+## Sorties vers OBS, vMix et second écran
+
+L'application ouvre un petit serveur local sur le port 5250 (visible dans la Séquence, barre des sorties).
+
+- **OBS** : Sources › + › Navigateur, URL `http://localhost:5250/output.html`, largeur 1920, hauteur 1080. Le fond est transparent : le synthé se pose directement sur ta vidéo.
+- **vMix** : Add Input › Web Browser, même adresse.
+- **Depuis un autre ordinateur du réseau** : remplace `localhost` par l'adresse IP du poste Incruste.
+- **Second écran** : dans la Séquence, choisis l'écran et le fond (noir, vert, transparent) puis « Ouvrir ». Échap ferme la fenêtre d'antenne.
+- Options de l'adresse : `?bg=black`, `?bg=green`, `?w=1280&h=720`.
+
+## Raccourcis
+
+| Touche | Action |
+| --- | --- |
+| Tab | Basculer Éditeur / Séquence |
+| Espace | Lecture / pause |
+| ← → (Maj = ×10) | Image précédente / suivante |
+| Ctrl+Z, Ctrl+Maj+Z | Annuler, rétablir |
+| Ctrl+D, Suppr | Dupliquer, supprimer |
+| Ctrl+S, Ctrl+O | Enregistrer, ouvrir |
+| Ctrl+molette | Zoom du canevas |
+
+## Organisation du code
+
+- `electron/` : fenêtre de l'application, enregistrement et ouverture des projets.
+- `src/model/` : modèle de données (synthés, calques, images clés) et moteur d'animation.
+- `src/render/` : rendu PixiJS (WebGL) des synthés, canevas de l'Éditeur et moniteurs.
+- `src/ui/` : panneaux de l'Éditeur (outils, calques, propriétés, ligne de temps).
+- `src/sequence/` : conducteur et moteur de diffusion (Entrée → Boucle → Sortie).

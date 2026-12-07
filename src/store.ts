@@ -1,0 +1,365 @@
+import { create } from 'zustand';
+import { defaultProps, evalProp, prop, uid } from './model/anim';
+import { ACCENT, demoProject, emptyScene } from './model/demo';
+import type { AnimPropName, EaseName, Layer, LayerKind, Project, RundownItem, Scene } from './model/types';
+
+export type Mode = 'editor' | 'sequence';
+export type Tool = 'select' | 'text' | 'rect' | 'image' | 'mask' | 'hand' | 'zoom';
+
+export interface KeyRef {
+  layerId: string;
+  prop: AnimPropName;
+  keyId: string;
+}
+
+interface State {
+  project: Project;
+  past: Project[];
+  future: Project[];
+  lastCoalesce: { key: string; at: number } | null;
+  filePath: string | null;
+  dirty: boolean;
+
+  mode: Mode;
+  tool: Tool;
+  sceneId: string;
+  selectedLayerId: string | null;
+  selectedKey: KeyRef | null;
+  expanded: Record<string, boolean>;
+  time: number;
+  playing: boolean;
+  loopPlayback: boolean;
+  showSafe: boolean;
+  showGrid: boolean;
+  zoom: number | 'fit';
+  status: string;
+
+  // --- actions
+  mutate: (fn: (p: Project) => void, coalesce?: string) => void;
+  undo: () => void;
+  redo: () => void;
+  setMode: (m: Mode) => void;
+  setTool: (t: Tool) => void;
+  setScene: (id: string) => void;
+  select: (id: string | null) => void;
+  selectKey: (k: KeyRef | null) => void;
+  toggleExpanded: (id: string) => void;
+  setTime: (t: number) => void;
+  setPlaying: (p: boolean) => void;
+  set: (partial: Partial<State>) => void;
+
+  setPropValue: (layerId: string, name: AnimPropName, v: number, coalesce?: string) => void;
+  toggleKey: (layerId: string, name: AnimPropName) => void;
+  moveKey: (k: KeyRef, t: number) => void;
+  setKeyEase: (k: KeyRef, ease: EaseName) => void;
+  deleteKey: (k: KeyRef) => void;
+  updateLayer: (layerId: string, patch: Partial<Layer>, coalesce?: string) => void;
+  addLayer: (kind: LayerKind, x?: number, y?: number, extra?: Partial<Layer>) => string;
+  deleteLayer: (layerId: string) => void;
+  duplicateLayer: (layerId: string) => void;
+  moveLayer: (layerId: string, toIndex: number) => void;
+  updateScene: (patch: Partial<Scene>, coalesce?: string) => void;
+  addScene: () => void;
+  deleteScene: (id: string) => void;
+  loadProject: (p: Project, path: string | null) => void;
+  addRundownItem: (sceneId: string) => void;
+  updateRundownItem: (id: string, patch: Partial<RundownItem>, coalesce?: string) => void;
+  deleteRundownItem: (id: string) => void;
+  moveRundownItem: (id: string, toIndex: number) => void;
+}
+
+export function currentScene(s: Pick<State, 'project' | 'sceneId'>): Scene {
+  return s.project.scenes.find((x) => x.id === s.sceneId) ?? s.project.scenes[0];
+}
+
+function findLayer(p: Project, sceneId: string, layerId: string): Layer | undefined {
+  return p.scenes.find((s) => s.id === sceneId)?.layers.find((l) => l.id === layerId);
+}
+
+const initial = demoProject();
+
+export const useStore = create<State>((set, get) => ({
+  project: initial,
+  past: [],
+  future: [],
+  lastCoalesce: null,
+  filePath: null,
+  dirty: false,
+
+  mode: 'editor',
+  tool: 'select',
+  sceneId: initial.scenes[0].id,
+  selectedLayerId: initial.scenes[0].layers[0].id,
+  selectedKey: null,
+  expanded: { [initial.scenes[0].layers[0].id]: true },
+  time: 30,
+  playing: false,
+  loopPlayback: true,
+  showSafe: true,
+  showGrid: false,
+  zoom: 'fit',
+  status: 'Prêt',
+
+  mutate: (fn, coalesce) => {
+    const s = get();
+    const next = structuredClone(s.project);
+    fn(next);
+    const now = performance.now();
+    const merge = coalesce && s.lastCoalesce && s.lastCoalesce.key === coalesce && now - s.lastCoalesce.at < 800;
+    set({
+      project: next,
+      past: merge ? s.past : [...s.past.slice(-199), s.project],
+      future: [],
+      lastCoalesce: coalesce ? { key: coalesce, at: now } : null,
+      dirty: true,
+    });
+  },
+  undo: () => {
+    const s = get();
+    const prev = s.past[s.past.length - 1];
+    if (!prev) return;
+    set({ project: prev, past: s.past.slice(0, -1), future: [s.project, ...s.future], lastCoalesce: null, status: 'Annuler' });
+  },
+  redo: () => {
+    const s = get();
+    const next = s.future[0];
+    if (!next) return;
+    set({ project: next, past: [...s.past, s.project], future: s.future.slice(1), lastCoalesce: null, status: 'Rétablir' });
+  },
+  setMode: (mode) => set({ mode, playing: false }),
+  setTool: (tool) => set({ tool }),
+  setScene: (id) => set({ sceneId: id, selectedLayerId: null, selectedKey: null, time: 0, playing: false }),
+  select: (id) => set({ selectedLayerId: id }),
+  selectKey: (k) => set({ selectedKey: k, selectedLayerId: k ? k.layerId : get().selectedLayerId }),
+  toggleExpanded: (id) => set({ expanded: { ...get().expanded, [id]: !get().expanded[id] } }),
+  setTime: (t) => {
+    const sc = currentScene(get());
+    set({ time: Math.max(0, Math.min(sc.duration, Math.round(t))) });
+  },
+  setPlaying: (playing) => set({ playing }),
+  set: (partial) => set(partial),
+
+  setPropValue: (layerId, name, v, coalesce) => {
+    const { sceneId, time } = get();
+    get().mutate((p) => {
+      const l = findLayer(p, sceneId, layerId);
+      if (!l) return;
+      const pr = l.props[name];
+      if (pr.keys.length === 0) {
+        pr.value = v;
+        return;
+      }
+      const existing = pr.keys.find((k) => k.t === time);
+      if (existing) existing.v = v;
+      else pr.keys.push({ id: uid('k'), t: time, v, ease: 'easeOut' });
+    }, coalesce);
+  },
+  toggleKey: (layerId, name) => {
+    const { sceneId, time } = get();
+    get().mutate((p) => {
+      const l = findLayer(p, sceneId, layerId);
+      if (!l) return;
+      const pr = l.props[name];
+      const current = evalProp(pr, time);
+      const existing = pr.keys.find((k) => k.t === time);
+      if (existing) {
+        pr.keys = pr.keys.filter((k) => k !== existing);
+        if (pr.keys.length === 0) pr.value = current;
+      } else {
+        pr.keys.push({ id: uid('k'), t: time, v: current, ease: 'easeOut' });
+      }
+    });
+  },
+  moveKey: (k, t) => {
+    const { sceneId } = get();
+    const sc = currentScene(get());
+    get().mutate((p) => {
+      const pr = findLayer(p, sceneId, k.layerId)?.props[k.prop];
+      const key = pr?.keys.find((x) => x.id === k.keyId);
+      if (!pr || !key) return;
+      const nt = Math.max(0, Math.min(sc.duration, Math.round(t)));
+      if (pr.keys.some((x) => x !== key && x.t === nt)) return;
+      key.t = nt;
+    }, `movekey:${k.keyId}`);
+  },
+  setKeyEase: (k, ease) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const key = findLayer(p, sceneId, k.layerId)?.props[k.prop].keys.find((x) => x.id === k.keyId);
+      if (key) key.ease = ease;
+    });
+  },
+  deleteKey: (k) => {
+    const { sceneId, time } = get();
+    get().mutate((p) => {
+      const pr = findLayer(p, sceneId, k.layerId)?.props[k.prop];
+      if (!pr) return;
+      const v = evalProp(pr, time);
+      pr.keys = pr.keys.filter((x) => x.id !== k.keyId);
+      if (pr.keys.length === 0) pr.value = v;
+    });
+    set({ selectedKey: null });
+  },
+  updateLayer: (layerId, patch, coalesce) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const sc = p.scenes.find((s) => s.id === sceneId);
+      if (!sc) return;
+      sc.layers = sc.layers.map((l) => (l.id === layerId ? ({ ...l, ...patch } as Layer) : l));
+    }, coalesce);
+  },
+  addLayer: (kind, x = 760, y = 480, extra = {}) => {
+    const { sceneId } = get();
+    const id = uid('l');
+    const sc = currentScene(get());
+    const count = sc.layers.filter((l) => l.kind === kind).length + 1;
+    const base = {
+      id,
+      visible: true,
+      locked: false,
+      editable: false,
+      anchorX: 0,
+      anchorY: 0,
+    };
+    let layer: Layer;
+    if (kind === 'text') {
+      layer = {
+        ...base,
+        kind: 'text',
+        name: `Texte ${count}`,
+        text: 'Nouveau texte',
+        fontFamily: 'Inter, "Segoe UI", system-ui, sans-serif',
+        fontSize: 64,
+        fontWeight: '700',
+        color: '#ffffff',
+        letterSpacing: 0,
+        uppercase: false,
+        props: defaultProps({ x: prop(x), y: prop(y) }),
+      };
+    } else if (kind === 'rect') {
+      layer = {
+        ...base,
+        kind: 'rect',
+        name: `Forme ${count}`,
+        color: ACCENT,
+        radius: 0,
+        props: defaultProps({ x: prop(x), y: prop(y), width: prop(400), height: prop(120) }),
+      };
+    } else {
+      layer = {
+        ...base,
+        kind: 'image',
+        name: `Image ${count}`,
+        src: '',
+        naturalW: 400,
+        naturalH: 400,
+        props: defaultProps({ x: prop(x), y: prop(y), width: prop(400), height: prop(400) }),
+      };
+    }
+    layer = { ...layer, ...extra } as Layer;
+    get().mutate((p) => {
+      p.scenes.find((s) => s.id === sceneId)?.layers.unshift(layer);
+    });
+    set({ selectedLayerId: id, tool: 'select', status: `Calque « ${layer.name} » ajouté` });
+    return id;
+  },
+  deleteLayer: (layerId) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const sc = p.scenes.find((s) => s.id === sceneId);
+      if (sc) sc.layers = sc.layers.filter((l) => l.id !== layerId);
+    });
+    set({ selectedLayerId: null, selectedKey: null });
+  },
+  duplicateLayer: (layerId) => {
+    const { sceneId } = get();
+    const id = uid('l');
+    get().mutate((p) => {
+      const sc = p.scenes.find((s) => s.id === sceneId);
+      if (!sc) return;
+      const i = sc.layers.findIndex((l) => l.id === layerId);
+      if (i < 0) return;
+      const copy = structuredClone(sc.layers[i]);
+      copy.id = id;
+      copy.name = `${copy.name} copie`;
+      for (const pr of Object.values(copy.props)) for (const k of pr.keys) k.id = uid('k');
+      sc.layers.splice(i, 0, copy);
+    });
+    set({ selectedLayerId: id });
+  },
+  moveLayer: (layerId, toIndex) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const sc = p.scenes.find((s) => s.id === sceneId);
+      if (!sc) return;
+      const i = sc.layers.findIndex((l) => l.id === layerId);
+      if (i < 0) return;
+      const [l] = sc.layers.splice(i, 1);
+      sc.layers.splice(Math.max(0, Math.min(sc.layers.length, toIndex)), 0, l);
+    });
+  },
+  updateScene: (patch, coalesce) => {
+    const { sceneId } = get();
+    get().mutate((p) => {
+      const i = p.scenes.findIndex((s) => s.id === sceneId);
+      if (i >= 0) p.scenes[i] = { ...p.scenes[i], ...patch };
+    }, coalesce);
+  },
+  addScene: () => {
+    const sc = emptyScene(`Synthé ${get().project.scenes.length + 1}`);
+    get().mutate((p) => {
+      p.scenes.push(sc);
+    });
+    get().setScene(sc.id);
+  },
+  deleteScene: (id) => {
+    if (get().project.scenes.length <= 1) return;
+    get().mutate((p) => {
+      p.scenes = p.scenes.filter((s) => s.id !== id);
+      p.rundown = p.rundown.filter((r) => r.sceneId !== id);
+    });
+    get().setScene(get().project.scenes[0].id);
+  },
+  loadProject: (project, path) => {
+    set({
+      project,
+      past: [],
+      future: [],
+      filePath: path,
+      dirty: false,
+      sceneId: project.scenes[0]?.id ?? '',
+      selectedLayerId: null,
+      selectedKey: null,
+      time: 0,
+      playing: false,
+      status: 'Projet ouvert',
+    });
+  },
+  addRundownItem: (sceneId) => {
+    const sc = get().project.scenes.find((s) => s.id === sceneId);
+    if (!sc) return;
+    const fields: Record<string, string> = {};
+    for (const l of sc.layers) if (l.editable && l.kind === 'text') fields[l.id] = l.text;
+    get().mutate((p) => {
+      p.rundown.push({ id: uid('r'), sceneId, label: sc.name, channel: 1, fields });
+    });
+  },
+  updateRundownItem: (id, patch, coalesce) => {
+    get().mutate((p) => {
+      p.rundown = p.rundown.map((r) => (r.id === id ? { ...r, ...patch } : r));
+    }, coalesce);
+  },
+  deleteRundownItem: (id) => {
+    get().mutate((p) => {
+      p.rundown = p.rundown.filter((r) => r.id !== id);
+    });
+  },
+  moveRundownItem: (id, toIndex) => {
+    get().mutate((p) => {
+      const i = p.rundown.findIndex((r) => r.id === id);
+      if (i < 0) return;
+      const [r] = p.rundown.splice(i, 1);
+      p.rundown.splice(Math.max(0, Math.min(p.rundown.length, toIndex)), 0, r);
+    });
+  },
+}));

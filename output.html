@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Incruste · Antenne</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+      canvas { display: block; }
+      #state { position: fixed; left: 12px; bottom: 10px; font: 12px system-ui, sans-serif; color: #888; opacity: 0; transition: opacity .3s; }
+      #state.show { opacity: 1; }
+    </style>
+  </head>
+  <body>
+    <div id="state"></div>
+    <script type="module" src="/src/output/main.ts"></script>
+  </body>
+</html>
