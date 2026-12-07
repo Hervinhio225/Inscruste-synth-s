@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Construire aussi les versions Mac
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -12,17 +17,9 @@ jobs:
   build:
     strategy:
       fail-fast: false
+      # Windows toujours ; Mac seulement si demandé (les minutes Mac comptent ×10 sur un dépôt privé).
       matrix:
-        include:
-          - os: windows-latest
-            cible: --win --x64
-            arch: x64
-          - os: macos-15
-            cible: --mac --arm64
-            arch: arm64
-          - os: macos-15
-            cible: --mac --x64
-            arch: x64
+        include: ${{ fromJSON(inputs.mac == false && '[{"os":"windows-latest","cible":"--win --x64","arch":"x64"}]' || '[{"os":"windows-latest","cible":"--win --x64","arch":"x64"},{"os":"macos-15","cible":"--mac --arm64","arch":"arm64"},{"os":"macos-15","cible":"--mac --x64","arch":"x64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -75,7 +72,6 @@ jobs:
             Première version complète d'Incruste : Éditeur, Séquence, sorties OBS/vMix, paquets .incruste, exports et logique visuelle.
 
             - **Windows** : `Incruste-…-win-x64.exe`
-            - **Mac Apple Silicon (M1, M2, M3…)** : `Incruste-…-mac-arm64.dmg`
-            - **Mac Intel** : `Incruste-…-mac-x64.dmg`
+            - **Mac** (`…-mac-arm64.dmg` Apple Silicon, `…-mac-x64.dmg` Intel) : quand ils sont présents ci-dessous.
 
             L'application n'est pas signée : voir la section « Installer » du README pour passer les avertissements de sécurité.

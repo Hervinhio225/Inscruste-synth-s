@@ -31,7 +31,7 @@ L'application n'est pas signée par un certificat payant, donc le système affic
   `xattr -cr /Applications/Incruste.app` puis relance-la.
 
 Pour publier une nouvelle version : change `version` dans `package.json`, puis pousse une étiquette `vX.Y.Z`
-(`git tag v1.0.1 && git push origin v1.0.1`), ou lance l'action « Installateurs » à la main dans l'onglet Actions. GitHub construit les trois installateurs et crée la Release tout seul
+(`git tag v1.0.1 && git push origin v1.0.1`), ou lance l'action « Installateurs » à la main dans l'onglet Actions (case « Mac » pour construire aussi les .dmg). GitHub construit les trois installateurs et crée la Release tout seul
 (action « Installateurs »).
 
 ## Lancer sur ton ordinateur (Windows ou Mac)
